@@ -33,8 +33,8 @@ function run(root, request) {
 function baseRequest() {
   return {
     identity: {
-      name: 'Bogdan',
-      roles: ['Filmmaker', 'Creator'],
+      name: 'Alex',
+      roles: ['Photographer', 'Creator'],
       domains: ['AI filmmaking'],
       notes: [],
     },
@@ -67,15 +67,15 @@ function baseRequest() {
   assert.equal(first.state, 'created');
   const identity = fs.readFileSync(path.join(root, 'operator', 'profile', 'identity.md'), 'utf8');
   const preferences = fs.readFileSync(path.join(root, 'operator', 'profile', 'preferences.md'), 'utf8');
-  assert.match(identity, /Name: Bogdan/);
-  assert.match(identity, /Filmmaker/);
+  assert.match(identity, /Name: Alex/);
+  assert.match(identity, /Photographer/);
   assert.match(preferences, /Prefer concise direct answers\./);
   assert.match(preferences, /Reuse context instead of asking the same question again\./);
 
   const second = run(root, baseRequest());
   assert.equal(second.state, 'existing');
   const identityAgain = fs.readFileSync(path.join(root, 'operator', 'profile', 'identity.md'), 'utf8');
-  assert.equal((identityAgain.match(/- Filmmaker/g) ?? []).length, 1);
+  assert.equal((identityAgain.match(/- Photographer/g) ?? []).length, 1);
 }
 
 {
@@ -89,7 +89,7 @@ function baseRequest() {
   assert.equal(result.user_confirmation_required, true);
   const after = fs.readFileSync(path.join(root, 'operator', 'profile', 'identity.md'), 'utf8');
   assert.match(after, /Name: Alice/);
-  assert.doesNotMatch(after, /Name: Bogdan/);
+  assert.doesNotMatch(after, /Name: Alex/);
 }
 
 {

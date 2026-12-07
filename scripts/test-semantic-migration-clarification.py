@@ -87,8 +87,8 @@ class SemanticMigrationClarificationTests(unittest.TestCase):
         host._request_workspace_ensure = workspace_action
 
         source = (
-            "Bogdan is a filmmaker. Bogdan prefers concise direct answers. "
-            "TUI appears throughout the old context, but this raw paste does not say whether TUI is current, past, or one-off."
+            "Alex is a photographer. Alex prefers concise direct answers. "
+            "Northwind appears throughout the old context, but this raw paste does not say whether Northwind is current, past, or one-off."
         )
         first = self.action(
             host,
@@ -96,7 +96,7 @@ class SemanticMigrationClarificationTests(unittest.TestCase):
                 "source": {"kind": "raw-paste", "text": source},
                 "plan": {
                     "profile": {
-                        "identity": {"name": "Bogdan", "roles": ["Filmmaker"], "domains": [], "notes": []},
+                        "identity": {"name": "Alex", "roles": ["Photographer"], "domains": [], "notes": []},
                         "preferences": {
                             "communication": ["Prefers concise direct answers."],
                             "working_style": [],
@@ -113,8 +113,8 @@ class SemanticMigrationClarificationTests(unittest.TestCase):
                             "reason": "Explicit stable operator facts in raw migration text.",
                         },
                         "evidence_spans": [
-                            "Bogdan is a filmmaker.",
-                            "Bogdan prefers concise direct answers.",
+                            "Alex is a photographer.",
+                            "Alex prefers concise direct answers.",
                         ],
                     },
                     "workspaces": [],
@@ -122,13 +122,13 @@ class SemanticMigrationClarificationTests(unittest.TestCase):
                     "data": [],
                     "clarifications": [
                         {
-                            "topic": "TUI",
+                            "topic": "Northwind",
                             "kind": "relationship",
-                            "question": "Is TUI a current client, a past client, or a one-off project?",
+                            "question": "Is Northwind a current client, a past client, or a one-off project?",
                             "choices": ["current client", "past client", "one-off project", "something else"],
                             "reason": "The real-world relationship is unclear.",
                             "evidence_spans": [
-                                "TUI appears throughout the old context, but this raw paste does not say whether TUI is current, past, or one-off."
+                                "Northwind appears throughout the old context, but this raw paste does not say whether Northwind is current, past, or one-off."
                             ],
                         }
                     ],
@@ -144,7 +144,7 @@ class SemanticMigrationClarificationTests(unittest.TestCase):
         question = receipt["clarifications"][0]["question"]
         self.assertNotRegex(question.lower(), r"\b(workspace|memory|data|skill|owner|canonical|scope)\b")
         self.assertTrue((root / "operator" / "profile" / "identity.md").exists())
-        self.assertIn("Name: Bogdan", (root / "operator" / "profile" / "identity.md").read_text(encoding="utf-8"))
+        self.assertIn("Name: Alex", (root / "operator" / "profile" / "identity.md").read_text(encoding="utf-8"))
         self.assertIn(
             "Prefers concise direct answers.",
             (root / "operator" / "profile" / "preferences.md").read_text(encoding="utf-8"),
@@ -155,7 +155,7 @@ class SemanticMigrationClarificationTests(unittest.TestCase):
         pending_item = pending["result"]["migration_pending"]["items"][0]
         self.assertEqual(pending_item["source_import_key"], receipt["import_key"])
 
-        answer = "TUI is a current client and the work is ongoing."
+        answer = "Northwind is a current client and the work is ongoing."
         second = self.action(
             host,
             {
@@ -165,15 +165,15 @@ class SemanticMigrationClarificationTests(unittest.TestCase):
                     "workspaces": [
                         {
                             "workspace": {
-                                "id": "tui",
-                                "name": "TUI",
+                                "id": "northwind",
+                                "name": "Northwind",
                                 "type": "client",
-                                "purpose": "Keep ongoing TUI client work isolated.",
+                                "purpose": "Keep ongoing Northwind client work isolated.",
                             },
                             "evidence": {
                                 "substantial_scope": True,
                                 "boundary_clear": True,
-                                "reason": "The user clarified that TUI is a current ongoing client.",
+                                "reason": "The user clarified that Northwind is a current ongoing client.",
                             },
                             "authority": {
                                 "permission_expansion": False,
@@ -198,7 +198,7 @@ class SemanticMigrationClarificationTests(unittest.TestCase):
         )
         self.assertEqual(second["result"]["migration_import"]["counts"]["resolved_clarifications"], 1)
         self.assertEqual(len(workspace_calls), 1)
-        self.assertEqual(workspace_calls[0][1]["workspace"]["id"], "tui")
+        self.assertEqual(workspace_calls[0][1]["workspace"]["id"], "northwind")
 
         pending_after = self.action(host, {"limit": 64}, action_class="read_local", operation="migration.pending")
         self.assertEqual(pending_after["result"]["migration_pending"]["count"], 0)
@@ -227,7 +227,7 @@ class SemanticMigrationClarificationTests(unittest.TestCase):
 
         host._request_workspace_ensure = workspace_action
         payload = {
-            "source": {"kind": "raw-paste", "text": "Client Beta is a client. TUI may be old or current."},
+            "source": {"kind": "raw-paste", "text": "Client Beta is a client. Northwind may be old or current."},
             "plan": {
                 "workspaces": [
                     {
@@ -238,12 +238,12 @@ class SemanticMigrationClarificationTests(unittest.TestCase):
                 ],
                 "clarifications": [
                     {
-                        "topic": "TUI",
+                        "topic": "Northwind",
                         "kind": "relationship",
-                        "question": "Is TUI a current client, a past client, or a one-off project?",
+                        "question": "Is Northwind a current client, a past client, or a one-off project?",
                         "choices": ["current client", "past client", "one-off project", "something else"],
                         "reason": "The real-world relationship is unclear.",
-                        "evidence_spans": ["TUI may be old or current."],
+                        "evidence_spans": ["Northwind may be old or current."],
                     }
                 ],
             },
@@ -265,7 +265,7 @@ class SemanticMigrationClarificationTests(unittest.TestCase):
         self.assertEqual(state["calls"], 1)
 
         # Answering the question must not flip the partial receipt to complete.
-        answer = "TUI is a current client."
+        answer = "Northwind is a current client."
         resolved = self.action(
             host,
             {
@@ -301,18 +301,18 @@ class SemanticMigrationClarificationTests(unittest.TestCase):
         result = self.action(
             host,
             {
-                "source": {"kind": "raw-paste", "text": "TUI"},
+                "source": {"kind": "raw-paste", "text": "Northwind"},
                 "plan": {
                     "workspaces": [],
                     "memories": [],
                     "data": [],
                     "clarifications": [
                         {
-                            "topic": "TUI",
+                            "topic": "Northwind",
                             "kind": "relationship",
-                            "question": "Should I create a workspace for TUI?",
+                            "question": "Should I create a workspace for Northwind?",
                             "reason": "Bad architecture question.",
-                            "evidence_spans": ["TUI"],
+                            "evidence_spans": ["Northwind"],
                         }
                     ],
                     "resolutions": [],
@@ -414,16 +414,16 @@ class MigrationSecretFilterTests(unittest.TestCase):
 
     def test_secret_excerpt_is_not_persisted_but_ref_is_kept(self):
         host = host_module.AIverseOSHost.__new__(host_module.AIverseOSHost)
-        source = "Bogdan likes tea. password: hunter2secret"
+        source = "Alex likes tea. password: hunter2secret"
         refs, persisted = host._migration_verified_spans(
             source_text=source,
             source_digest="abc",
-            spans=["Bogdan likes tea.", "password: hunter2secret"],
+            spans=["Alex likes tea.", "password: hunter2secret"],
             label="test",
             persist_text=True,
         )
         self.assertEqual(len(refs), 2)
-        self.assertEqual(persisted, ["Bogdan likes tea."])
+        self.assertEqual(persisted, ["Alex likes tea."])
 
 
 if __name__ == "__main__":

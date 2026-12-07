@@ -276,7 +276,7 @@ class FinalRoundTests(TidyBase):
         def body(sc):
             sc.prompt("He said 'see Beta Study' and left.")
             self.assertEqual(sc.turn()["allowed"], ["operator"])
-            sc.prompt("Bogdan's note: don't forget Beta Study today.")
+            sc.prompt("Alex's note: don't forget Beta Study today.")
             self.assertEqual(sc.turn()["allowed"], ["operator", "workspace:beta"])
         self.each(body)
 

@@ -198,7 +198,8 @@ def install(root, options):
                 file.write_bytes(data)
         raise
     return {"state": "setup-required", "installed": True, "version": VERSION,
-            "claude_hooks": _refresh_claude_hooks(root, options), "trust_modified": False, "next_step": "Open Codex Settings → Hooks, review this project's six hooks, then say Done in the setup chat.",
+            "claude_hooks": _refresh_claude_hooks(root, options), "trust_modified": False, "next_step": ("Run: ai-verse-os connect. It connects whichever app you use (Claude Code or Codex) and says "
+                          "exactly what is left. Codex members then trust the helpers in Codex Settings, Hooks."),
             "review_mode": config["review_mode"], "canonical_user_state_modified": False}
 
 

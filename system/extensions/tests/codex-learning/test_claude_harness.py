@@ -1133,5 +1133,39 @@ class ProfileCorrectionTests(ClaudeFixture):
         self.assertEqual(scoped.returncode, 2)
 
 
+
+class LongInstallPathTests(unittest.TestCase):
+    """FL-31: a member's OS folder and private Python can have long paths (iCloud Documents, a
+    versioned tools folder). The instruction then falls back to its short form, which must still
+    carry the review, history and source commands and fit the Claude budget."""
+
+    def test_long_paths_keep_every_command_within_the_claude_budget(self):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="aiverse-long-") as outer:
+            deep = Path(outer) / "Users" / "alexandra.northwind" / "Library" / "Mobile Documents" / "com~apple~CloudDocs" / "Documents" / "AI-Verse OS | Personal Agent"
+            deep.mkdir(parents=True)
+            saved = tempfile.tempdir
+            tempfile.tempdir = str(deep)
+            try:
+                temp, root = fixture()
+            finally:
+                tempfile.tempdir = saved
+            self.addCleanup(temp.cleanup)
+            bridge = Bridge(root, harness="claude")
+            long_python = "/Users/alexandra.northwind/Documents/.ai-verse-tools/" + "a" * 16 + "/d/venvs/ai-verse-brain/" + "b" * 40 + "/bin/python"
+            prefix = bridge.command_prefix().replace(shlex.quote(sys.executable), long_python, 1)
+            with patch.object(Bridge, "command_prefix", lambda self: prefix):
+                text = bridge.hook({"session_id": "claude-long-0001", "cwd": str(root), "hook_event_name": "UserPromptSubmit",
+                                    "permission_mode": "default", "turn_id": "turn-1",
+                                    "prompt": "Keep replies short from now on."})["hookSpecificOutput"]["additionalContext"]
+            turn = bridge.state("claude-long-0001")["turn"]
+            self.assertLessEqual(len(text.encode()), 9000)
+            ids = f"--session claude-long-0001 --turn {turn['id']} --token {turn['token']}"
+            self.assertIn(f"--harness claude review {ids}", text)
+            self.assertIn(f"--harness claude query {ids}", text)
+            self.assertIn("sources --session claude-long-0001", text)
+            self.assertIn("--input-file", text)
+            self.assertIn("Notice lasting things", text)
+
 if __name__ == "__main__":
     unittest.main()

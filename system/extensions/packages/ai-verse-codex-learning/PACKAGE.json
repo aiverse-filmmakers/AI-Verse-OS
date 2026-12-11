@@ -3,7 +3,7 @@
   "id": "ai-verse-codex-learning",
   "version": "0.3.0-local",
   "files": {
-    "bridge.py": "6201918c32cd9ec4843136a499ef3897ce0859070475af37436b016db1eff959",
+    "bridge.py": "c02dd91888f90da8c5714e119b2d03ff6c4d96f0c3a87917761f3fb5b1494dcc",
     "lifecycle.py": "0bfdd974324fdd41ac8203dbc18a132a8d21acc23d679f0cbc79c7856291cefa",
     "install.py": "ac9af1063616ed271d4c1fdc6abdd1b0c8a16bbfeb90a09e90fad14553a3094a",
     "maintenance.py": "812666fc6ce4eb19cd33a310e3b3a2074483a2fc57a226cf859932df1081f2e6",

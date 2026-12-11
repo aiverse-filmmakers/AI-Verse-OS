@@ -65,8 +65,8 @@
         "kind": "owner-native-chat-continuity",
         "status": "pass",
         "revision": "9a68fa70be3deae9c872daa3051323ca228e69db",
-        "run_id": "48851983045",
-        "url": "https://github.com/aiverse-filmmakers/AI-Verse-OS/actions/runs/48851983045"
+        "run_id": "48852051671",
+        "url": "https://github.com/aiverse-filmmakers/AI-Verse-OS/actions/runs/48852051671"
       }
     ],
     "acceptance": [
@@ -74,8 +74,8 @@
         "kind": "owner-local-native-workflow-acceptance",
         "status": "pass",
         "revision": "9a68fa70be3deae9c872daa3051323ca228e69db",
-        "run_id": "48852051671",
-        "url": "https://github.com/aiverse-filmmakers/AI-Verse-OS/actions/runs/48852051671"
+        "run_id": "48851983045",
+        "url": "https://github.com/aiverse-filmmakers/AI-Verse-OS/actions/runs/48851983045"
       },
       {
         "kind": "owner-native-chat-durability-and-continuity",

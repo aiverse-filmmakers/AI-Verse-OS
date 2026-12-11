@@ -1,8 +1,8 @@
 {
   "schema_version": "ai-verse.component-release/v1",
   "component_id": "ai-verse-os",
-  "version": "0.3.17",
-  "revision": "ce3ae963ba1b2d9cecfc4f35896b4838eec472c9",
+  "version": "0.3.18",
+  "revision": "51123b07e339cb13cc0a909c96b382cf6400f568",
   "release_status": "accepted",
   "package": {
     "repository": "aiverse-filmmakers/AI-Verse-OS",
@@ -57,32 +57,32 @@
       {
         "kind": "owner-native-ci",
         "status": "pass",
-        "revision": "ce3ae963ba1b2d9cecfc4f35896b4838eec472c9",
-        "run_id": "43710238202",
-        "url": "https://github.com/aiverse-filmmakers/AI-Verse-OS/actions/runs/43710238202"
+        "revision": "51123b07e339cb13cc0a909c96b382cf6400f568",
+        "run_id": "48808400944",
+        "url": "https://github.com/aiverse-filmmakers/AI-Verse-OS/actions/runs/48808400944"
       },
       {
         "kind": "owner-native-chat-continuity",
         "status": "pass",
-        "revision": "ce3ae963ba1b2d9cecfc4f35896b4838eec472c9",
-        "run_id": "43710275560",
-        "url": "https://github.com/aiverse-filmmakers/AI-Verse-OS/actions/runs/43710275560"
+        "revision": "51123b07e339cb13cc0a909c96b382cf6400f568",
+        "run_id": "48808474779",
+        "url": "https://github.com/aiverse-filmmakers/AI-Verse-OS/actions/runs/48808474779"
       }
     ],
     "acceptance": [
       {
         "kind": "owner-local-native-workflow-acceptance",
         "status": "pass",
-        "revision": "ce3ae963ba1b2d9cecfc4f35896b4838eec472c9",
-        "run_id": "43710238202",
-        "url": "https://github.com/aiverse-filmmakers/AI-Verse-OS/actions/runs/43710238202"
+        "revision": "51123b07e339cb13cc0a909c96b382cf6400f568",
+        "run_id": "48808400944",
+        "url": "https://github.com/aiverse-filmmakers/AI-Verse-OS/actions/runs/48808400944"
       },
       {
         "kind": "owner-native-chat-durability-and-continuity",
         "status": "pass",
-        "revision": "ce3ae963ba1b2d9cecfc4f35896b4838eec472c9",
-        "run_id": "43710275560",
-        "url": "https://github.com/aiverse-filmmakers/AI-Verse-OS/actions/runs/43710275560"
+        "revision": "51123b07e339cb13cc0a909c96b382cf6400f568",
+        "run_id": "48808474779",
+        "url": "https://github.com/aiverse-filmmakers/AI-Verse-OS/actions/runs/48808474779"
       }
     ]
   },

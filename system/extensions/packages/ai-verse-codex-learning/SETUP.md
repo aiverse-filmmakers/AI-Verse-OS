@@ -1,8 +1,17 @@
-# Finish connecting AI-Verse to Codex
+# Finish connecting AI-Verse to Claude Code or Codex
 
 Use this file when setup is requested, including before hooks have approval. The normal OS setup chat loads extension instructions through the registry; it must not depend on an unapproved hook running first.
 
-## Explain the approval in plain English
+## First: which app does the member use?
+
+Only give steps for the app the member is using right now. Never show Codex steps to a Claude Code member, or the other way round.
+
+- **Claude Code:** the member runs `ai-verse-os connect` (or you run it for them if they agree). It installs the helpers, asks once about Claude's own memory, and prints one plain line saying whether the OS is connected and what is left. Then the member quits and reopens Claude Code in the OS folder, says yes if it asks to trust the folder, and starts a new chat. There is nothing to approve in a settings screen. Tell them before the restart what will happen, and check afterwards with `ai-verse-os connect` that it says "OS connected".
+- **Codex:** follow the rest of this file.
+
+Either way, tell the member plainly: anything they said before the helpers were on was not saved, so they should repeat anything important (a preference, a goal, a correction) in the new chat.
+
+## Codex: explain the approval in plain English
 
 Your AI-Verse helpers are installed. They load relevant notes when you send a message and let me save useful outcomes through your OS while working. These small programs can read and update local AI-Verse files, so Codex requires you to review them before allowing them to run.
 

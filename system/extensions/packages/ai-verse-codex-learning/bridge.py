@@ -1159,6 +1159,15 @@ class Bridge:
             text += (" . For no learning the JSON is " + empty + ". Read "
                      + str(self.extension / "REVIEW-SCHEMA.md") + " before saving anything. ")
             text += "Save to: " + ", ".join(turn.get("allowed") or [turn.get("scope", "operator")]) + " (candidate scope). "
+            # Claude members get this short form on most turns (long install paths plus real owner data
+            # exceed its budget), so it keeps what to notice and the exact history and source commands.
+            ids = (f"--session {shlex.quote(state['session_id'])} --turn {shlex.quote(turn['id'])} "
+                   f"--token {shlex.quote(turn['token'])}")
+            text += ("Notice lasting things the user says (preferences, corrections, goals, decisions, facts about them) "
+                     "and save them without being asked; ignore one time edits. "
+                     "History: " + self.command_prefix() + " query " + ids
+                     + " --kind memory --query 'question || 3 to 5 rewordings' --depth detail. "
+                     "Source IDs: same program, sources --session " + shlex.quote(state["session_id"]) + ". ")
             if tidy:
                 text += self.reflect_short(state)
         if self.config.get("chat_history") == "prospective":

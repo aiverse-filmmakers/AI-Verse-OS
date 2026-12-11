@@ -341,9 +341,11 @@ export function connectionLines(status) {
     if (c) lines.push(`OS connected: ${c.hooks_current} of ${c.hooks_expected} helpers on${x ? ' for Claude Code' : ''}.`);
     if (x) lines.push(`OS connected for Codex: ${x.hooks_present} of ${x.hooks_expected} helpers on.`);
     if (c && c.ran_in_chat) lines.push('Claude Code has run them in a chat. Nothing more to do.');
-    else if (c) lines.push('One action left: quit and reopen Claude Code in this folder, and say yes if it asks to trust the folder. Then start a new chat.');
-    if (x) lines.push('For Codex: open Settings, then Hooks, and trust this folder\'s helpers. Codex does not let a program do that for you.');
-    return lines;
+    else if (c) {
+      lines.push('One action left: quit and reopen Claude Code in this folder, and say yes if it asks to trust the folder. Then start a new chat.');
+      lines.push('Anything you told Claude before this was not saved by the OS. In the new chat, say again anything that matters (a preference, a goal, a correction).');
+    }
+    if (x) lines.push('For Codex: open Settings, then Hooks, and trust this folder\'s helpers. Codex does not let a program do that for you.');    return lines;
   }
   if (c && !c.settings_problem) lines.push(`OS not connected yet: ${c.hooks_current} of ${c.hooks_expected} helpers on${x ? ' for Claude Code' : ''}.`);
   else if (c) lines.push('OS not connected yet: 0 of 5 helpers on.');

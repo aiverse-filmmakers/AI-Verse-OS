@@ -14,9 +14,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      MEMORY_COMMIT: 325bafaaf74d69f09222ffdedf9ec542866100df
-      BRAIN_COMMIT: 14ded0120c11362024864d50d47f1996e66530e8
-      SKILLS_COMMIT: 390c6e1633afc809040bd1159840045f4f9ff27e
+      MEMORY_COMMIT: 1cafa3df05b427c3cce83ef43551762e326120b1
+      BRAIN_COMMIT: 90dd325b1d722fdb94aa0abd8744e976aaef38f1
+      SKILLS_COMMIT: 92ae1b48fdbd6b9a2599a2457e1966193a99197c
 
     steps:
       - name: Checkout AI-Verse OS under test

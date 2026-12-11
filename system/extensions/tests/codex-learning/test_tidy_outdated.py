@@ -23,7 +23,7 @@ class OutdatedTests(unittest.TestCase):
     def test_newer_numbers_make_the_older_note_out_of_date(self):
         scan = {"records": [rec(1, "My freelance post rate is 300 pounds per post", "2026-09-01"),
                             rec(2, "My freelance post rate is 350 pounds per post", "2026-10-15"),
-                            rec(3, "Bogdan trains jiu jitsu three times weekly", "2026-10-01")]}
+                            rec(3, "Alex plays tennis three times weekly", "2026-10-01")]}
         items = tidy().outdated({"rejected": []}, scan, [])
         self.assertEqual(len(items), 1)
         item = items[0]

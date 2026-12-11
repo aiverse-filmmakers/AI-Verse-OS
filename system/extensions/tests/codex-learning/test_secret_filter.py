@@ -35,7 +35,7 @@ SECRETS = {
 }
 
 PROSE = [
-    "Credential: Bogdan holds an MBA degree.",
+    "Credential: Alex holds an MBA degree.",
     "Use token: abcdefg to see how tokens look.",
     "credentials: stored in the vault",
     "We discussed the secret: pricing strategy for Q3.",

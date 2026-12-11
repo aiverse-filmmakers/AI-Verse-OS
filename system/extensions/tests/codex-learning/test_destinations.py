@@ -42,15 +42,15 @@ class DestinationTests(unittest.TestCase):
 
     def test_an_alias_saves_into_the_project_and_a_general_fact_goes_to_the_profile(self):
         def body(sc):
-            sc.prompt(f"{STATEMENT} Skoolish is going well. Also I am a filmmaker based in Romania.")
+            sc.prompt(f"{STATEMENT} Skoolish is going well. Also I am a photographer based in Portugal.")
             self.assertEqual(sc.turn()["allowed"], ["operator", "workspace:beta"])
             self.assertEqual(sc.bridge.state(sc.session)["scope"], "workspace:beta")
             receipt = self.review(sc, memory(STATEMENT, "community now has eighty one members", "workspace:beta"),
-                                  profile("The operator is a filmmaker based in Romania.", "I am a filmmaker based in Romania"))
+                                  profile("The operator is a photographer based in Portugal.", "I am a photographer based in Portugal"))
             self.assertEqual([e["scope"] for e in receipt["effects"]], ["workspace:beta", "operator"])
             self.assertEqual(len(self.files(sc, "workspaces/beta")), 1)
             self.assertEqual(len(self.files(sc, "operator/memory")), 0)
-            self.assertIn("filmmaker based in Romania", (sc.root / "operator/profile/identity.md").read_text(encoding="utf-8"))
+            self.assertIn("photographer based in Portugal", (sc.root / "operator/profile/identity.md").read_text(encoding="utf-8"))
             self.assertTrue(receipt["digest_skipped_mixed"] is False)
         self.each(body)
 

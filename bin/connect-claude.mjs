@@ -380,6 +380,7 @@ function failureWords(error) {
   if (/not valid JSON|not a JSON object|malformed/.test(text)) return 'Your Claude settings file for this folder (.claude/settings.local.json) could not be read, so it was left exactly as it was. Fix or move that file, then run: ai-verse-os connect';
   if (/edited since install/.test(text)) return 'Someone edited the helper entries in .claude/settings.local.json. They were left exactly as they were. Put them back, or remove the helper entries, then run: ai-verse-os connect';
   if (/preserve locally modified|preserve unsupported|preserve unknown/.test(text)) return 'A helper file in .aiverse/extensions was changed by hand, so it was not replaced. Nothing was overwritten. Ask for help in the AI-Verse community, or move that folder aside and run: ai-verse-os connect';
+  if (/Brain is missing from its own Python/.test(text)) return 'The Brain part is not complete, so the helpers could not be set up. Run the AI-Verse installer again, then: ai-verse-os connect';
   if (/Python >=3\.9/.test(text)) return 'The OS could not find a usable Python. Run: ai-verse-os setup, then ai-verse-os connect';
   if (/Node runtime/.test(text)) return 'The OS could not find its Node runtime. Run: ai-verse-os setup, then ai-verse-os connect';
   if (/not a compatible AI-Verse OS/.test(text)) return 'This folder does not look like a complete AI-Verse OS folder.';

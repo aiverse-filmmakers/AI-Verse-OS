@@ -237,6 +237,18 @@ function attachedComponent(root, registry, id, entry) {
   if (entry.engine && !safeAttachedFile(root, entry.engine)) diagnostics.push('registered engine path is missing or unsafe');
   if (entry.instructions && !safeAttachedFile(root, entry.instructions)) diagnostics.push('registered instructions path is missing or unsafe');
 
+  // An optional package that its own remove command took out is switched off, not broken.
+  // Anything half removed, and the built in parts, still count as a problem.
+  if (entry.installed === false && entry.enabled === false && !Object.hasOwn(BUILT_INS, id) &&
+      Array.isArray(entry.adapters) && entry.adapters.length === 0 &&
+      diagnostics.every(item => item === 'installed is not true')) {
+    return componentResult(id, 'disabled', {
+      version: typeof entry.version === 'string' ? entry.version : null,
+      enabled: false,
+      installed: false,
+    });
+  }
+
   if (entry.migration_required === true || entry.state === 'migration-required') {
     return componentResult(id, 'migration-required', {
       version: typeof entry.version === 'string' ? entry.version : null,

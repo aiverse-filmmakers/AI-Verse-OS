@@ -150,6 +150,29 @@ try {
     fs.writeFileSync(registryFile, JSON.stringify(data, null, 2) + '\n');
   }
 
+  // A removed optional package is switched off. Anything half removed still counts as broken.
+  {
+    const registryFile = path.join(root, '.aiverse', 'extensions', 'registry.json');
+    const original = fs.readFileSync(registryFile, 'utf8');
+    const stateWith = (changes, id = 'custom-extension') => {
+      const data = JSON.parse(original);
+      data.extensions[id] = {
+        ...data.extensions['custom-extension'], id, installed: false, enabled: false, adapters: [], ...changes,
+      };
+      fs.writeFileSync(registryFile, JSON.stringify(data, null, 2) + '\n');
+      const { components } = invoke('status').parsed;
+      return components.find(item => item.id === id).state;
+    };
+    assert.equal(stateWith({}), 'disabled');
+    assert.notEqual(invoke('status').parsed.state, 'unhealthy', 'a removed package must not make the OS unhealthy');
+    assert.equal(stateWith({ enabled: true }), 'unhealthy');
+    assert.equal(stateWith({ adapters: ['.codex/hooks.json'] }), 'unhealthy');
+    assert.equal(stateWith({ adapters: undefined }), 'unhealthy');
+    assert.equal(stateWith({ supported: false }), 'unhealthy');
+    assert.equal(stateWith({}, 'ai-verse-brain'), 'unhealthy', 'a built in part is never optional');
+    fs.writeFileSync(registryFile, original);
+  }
+
   {
     const lock = path.join(root, '.aiverse', 'extensions', 'registry.json.lock');
     fs.writeFileSync(lock, JSON.stringify({ extension_id: 'ai-verse-data' }) + '\n', 'utf8');

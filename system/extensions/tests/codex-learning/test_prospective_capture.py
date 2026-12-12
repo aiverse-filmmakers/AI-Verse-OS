@@ -410,6 +410,30 @@ class ProspectiveCaptureTests(unittest.TestCase):
         capture.capture(self.host, self.event)
         self.assertEqual([m['text'] for m in self.messages()], ['question', 'looking', 'the answer'])
 
+    def test_newer_codex_without_the_sender_list_is_saved(self):
+        self.start_codex()
+        def said(text, kind, **extra):
+            self.more({'type': 'response_item', 'payload': {'type': 'message', 'role': 'user', 'content': [{'type': 'input_text', 'text': text}], 'internal_chat_message_metadata_passthrough': {'content_item_kinds': [kind], 'turn_id': 't', **extra}}})
+        said('newer question', 'user.text')
+        said('app context', 'environments.environment_context')
+        said('not the user', 'user.text', content_item_metadata=[{'provenance': {'type': 'harness'}}])
+        self.more(self.codex_reply('final_answer', 'newer answer'))
+        self.assertEqual(capture.capture(self.host, self.event)['status'], 'saved')
+        texts = [m['text'] for m in self.messages()]
+        self.assertEqual(texts[-2:], ['newer question', 'newer answer'])
+        self.assertNotIn('app context', texts)
+        self.assertNotIn('not the user', texts)
+    def test_an_empty_line_in_the_chat_file_does_not_stop_saving(self):
+        capture.capture(self.host, self.event)
+        self.append('user', 'before')
+        with self.source.open('ab') as f: f.write(b'\n')
+        self.event['hook_event_name'] = 'Stop'
+        self.assertEqual(capture.capture(self.host, self.event)['saved'], 1)
+        with self.source.open('ab') as f: f.write(b'\n')
+        self.append('assistant', 'after')
+        self.assertEqual(capture.capture(self.host, self.event)['saved'], 1)
+        self.assertEqual(capture.capture(self.host, self.event)['saved'], 0)
+        self.assertEqual([m['text'] for m in self.messages()], ['before', 'after'])
     def test_a_new_kind_of_codex_reply_pauses_instead_of_vanishing(self):
         self.start_codex()
         self.more(self.codex_reply('closing_words', 'the answer'))

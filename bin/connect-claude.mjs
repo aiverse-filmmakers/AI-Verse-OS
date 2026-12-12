@@ -26,6 +26,8 @@ const CLAUDE_SUBCOMMANDS = ['review', 'sources', 'query', 'intent', 'reflect', '
 const CLAUDE_EXPECTED = CLAUDE_EVENTS.length;
 const CODEX_EXPECTED_FALLBACK = 6;
 const TURN_OFF_COMMAND = 'ai-verse-os connect --turn-off-claude-memory';
+const SAVE_CHATS_COMMAND = 'ai-verse-os connect --save-chats';
+const STOP_CHATS_COMMAND = 'ai-verse-os connect --do-not-save-chats';
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -152,13 +154,28 @@ export function readChoice(root) {
   return data && (data.claude_memory === 'off' || data.claude_memory === 'keep') ? data.claude_memory : null;
 }
 
-function writeChoice(root, choice, how) {
+function writeAnswer(root, answer) {
   const file = connectFile(root);
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const payload = { schema_version: '1.0', claude_memory: choice, decided_how: how, decided_at: new Date().toISOString() };
+  const payload = { ...(readJson(file) || {}), schema_version: '1.0', ...answer };
   const tmp = `${file}.tmp-${process.pid}`;
   fs.writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
   fs.renameSync(tmp, file);
+}
+
+function writeChoice(root, choice, how) {
+  writeAnswer(root, { claude_memory: choice, decided_how: how, decided_at: new Date().toISOString() });
+}
+
+// The member's own answer about saving chats: 'on', 'off', or null when never asked.
+export function readChatChoice(root) {
+  const value = readJson(connectFile(root))?.save_chats;
+  return value === 'on' || value === 'off' ? value : null;
+}
+
+// What the helpers really do now, from their own settings file.
+export function chatSavingOn(root) {
+  return readJson(path.join(root, INSTALLED_REL, 'config.json'))?.chat_history === 'prospective';
 }
 
 // ---------------------------------------------------------------------------
@@ -290,6 +307,7 @@ export function connectionStatus(root, { apps = detectApps() } = {}) {
     apps: { claude: apps.claude, codex: apps.codex },
     package: { available: pkg.available, installed: pkg.installed, matches_release: pkg.matches },
     choice,
+    save_chats: pkg.installed && chatSavingOn(root),
     claude: null,
     codex: null,
     connected: false,
@@ -362,6 +380,7 @@ function failureWords(error) {
   if (/not valid JSON|not a JSON object|malformed/.test(text)) return 'Your Claude settings file for this folder (.claude/settings.local.json) could not be read, so it was left exactly as it was. Fix or move that file, then run: ai-verse-os connect';
   if (/edited since install/.test(text)) return 'Someone edited the helper entries in .claude/settings.local.json. They were left exactly as they were. Put them back, or remove the helper entries, then run: ai-verse-os connect';
   if (/preserve locally modified|preserve unsupported|preserve unknown/.test(text)) return 'A helper file in .aiverse/extensions was changed by hand, so it was not replaced. Nothing was overwritten. Ask for help in the AI-Verse community, or move that folder aside and run: ai-verse-os connect';
+  if (/Brain is missing from its own Python/.test(text)) return 'The Brain part is not complete, so the helpers could not be set up. Run the AI-Verse installer again, then: ai-verse-os connect';
   if (/Python >=3\.9/.test(text)) return 'The OS could not find a usable Python. Run: ai-verse-os setup, then ai-verse-os connect';
   if (/Node runtime/.test(text)) return 'The OS could not find its Node runtime. Run: ai-verse-os setup, then ai-verse-os connect';
   if (/not a compatible AI-Verse OS/.test(text)) return 'This folder does not look like a complete AI-Verse OS folder.';
@@ -373,6 +392,14 @@ function failureWords(error) {
 // ---------------------------------------------------------------------------
 
 function runPackage(root, args) {
+  return runPython(root, path.join(root, PACKAGE_REL, 'install.py'), (python) => [...args, '--root', root, '--python', python, '--json']);
+}
+
+function runBridge(root, args) {
+  return runPython(root, path.join(root, INSTALLED_REL, 'bridge.py'), () => ['--root', root, ...args]);
+}
+
+function runPython(root, script, argsFor) {
   const python = toolPath('python');
   if (!python) return { ok: false, error: 'Python is not available. Run: ai-verse-os setup' };
   const env = {
@@ -381,8 +408,7 @@ function runPackage(root, args) {
     PYTHONIOENCODING: 'utf-8',
     PYTHONDONTWRITEBYTECODE: '1',
   };
-  const script = path.join(root, PACKAGE_REL, 'install.py');
-  const result = spawnSync(python, [script, ...args, '--root', root, '--python', python, '--json'], {
+  const result = spawnSync(python, [script, ...argsFor(python)], {
     cwd: root, encoding: 'utf8', shell: false, env, windowsHide: true, timeout: 120_000,
   });
   if (result.error) return { ok: false, error: result.error.message };
@@ -431,6 +457,50 @@ async function settleMemoryChoice(root, status, ctx) {
 }
 
 // ---------------------------------------------------------------------------
+// Saving chats: the member agrees once, in their own words. Never switched on without a yes.
+// ---------------------------------------------------------------------------
+
+async function settleChatSaving(root, ctx) {
+  const known = readChatChoice(root);
+  let choice = ctx.chats || known;
+  let how = ctx.chats ? 'flag' : known ? 'remembered' : 'not asked';
+  if (!choice && chatSavingOn(root)) { choice = 'on'; how = 'existing'; }
+  // Switched off by hand since the last answer: that is the newer answer, so an update never switches it back on.
+  if (how === 'remembered' && choice === 'on' && readJson(path.join(root, INSTALLED_REL, 'config.json'))?.chat_history === 'off') { choice = 'off'; how = 'existing'; }
+  if (!choice && ctx.interactive) {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      ctx.say('AI-Verse can keep a copy of your chats in this OS folder, so nothing you said gets lost and it can learn from them.');
+      ctx.say('The copy stays on your computer and is never uploaded by AI-Verse. Passwords and keys it recognises are taken out.');
+      const answer = (await rl.question('Save your chats from now on? (y/N) ')).trim().toLowerCase();
+      choice = answer === 'y' || answer === 'yes' ? 'on' : 'off';
+      how = 'asked';
+    } finally {
+      rl.close();
+    }
+  }
+  if (!choice) {
+    ctx.say(`Saving your chats is off, because this run could not ask you. To switch it on: ${SAVE_CHATS_COMMAND}`);
+    return { choice: null, how, changed: false };
+  }
+  if (how !== 'remembered') writeAnswer(root, { save_chats: choice, save_chats_decided_how: how, save_chats_decided_at: new Date().toISOString() });
+  const wanted = choice === 'on';
+  if (chatSavingOn(root) === wanted) {
+    if (how !== 'remembered') ctx.say(wanted ? 'Your chats are saved in this OS folder.' : `Your chats are not saved. To switch it on later: ${SAVE_CHATS_COMMAND}`);
+    return { choice, how, changed: false };
+  }
+  const r = runBridge(root, ['set', '--chat-history', wanted ? 'prospective' : 'off']);
+  if (!r.ok || chatSavingOn(root) !== wanted) {
+    ctx.say(`Saving your chats could not be switched ${choice}. Run: ${wanted ? SAVE_CHATS_COMMAND : STOP_CHATS_COMMAND}`);
+    return { choice, how, changed: false, error: r.error || 'the setting did not change' };
+  }
+  ctx.say(wanted
+    ? `Saving your chats is on. It starts with your next new chat. To stop: ${STOP_CHATS_COMMAND}`
+    : `Saving your chats is off. Chats saved before are still in this OS folder. To switch it on: ${SAVE_CHATS_COMMAND}`);
+  return { choice, how, changed: true };
+}
+
+// ---------------------------------------------------------------------------
 // The one function
 // ---------------------------------------------------------------------------
 
@@ -439,6 +509,7 @@ export async function connectAll(root, options = {}) {
     json: Boolean(options.json),
     interactive: options.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY && !options.json && !process.env.CI),
     memory: options.memory || null,
+    chats: options.chats || null,
     say: options.json ? () => {} : (line = '') => process.stdout.write(`${line}\n`),
   };
   const apps = detectApps();
@@ -466,8 +537,9 @@ export async function connectAll(root, options = {}) {
   const needsWork = !before.connected || (ctx.memory && ctx.memory !== preChoice) || memoryUnsettled;
   if (!needsWork) {
     for (const line of connectionLines(before)) ctx.say(line);
-    ctx.say('Nothing changed.');
-    return report(before, { notes: ['already connected'] });
+    const chats = await settleChatSaving(root, ctx);
+    if (!chats.changed) ctx.say('Nothing changed.');
+    return report(connectionStatus(root, { apps }), { changed: chats.changed, notes: ['already connected'], chat_saving: chats });
   }
 
   ctx.say('Connecting AI-Verse OS to your AI app');
@@ -521,8 +593,9 @@ export async function connectAll(root, options = {}) {
   if (after.claude && memory.choice === 'off' && !after.claude.memory_off) notes.push('memory switch not confirmed');
   for (const line of connectionLines(after)) ctx.say(line);
   if (apps.claude && memory.choice === 'keep' && memory.how !== 'not asked') ctx.say(`Claude's own memory stays on. To switch it off later: ${TURN_OFF_COMMAND}`);
-  if (!changed && after.connected) ctx.say('Nothing changed.');
-  return { ...after, changed, steps, notes, memory_choice: memory.choice };
+  const chats = await settleChatSaving(root, ctx);
+  if (!changed && !chats.changed && after.connected) ctx.say('Nothing changed.');
+  return { ...after, save_chats: chatSavingOn(root), changed: changed || chats.changed, steps, notes, memory_choice: memory.choice, chat_saving: chats };
 }
 
 // Install, update and setup never fail because of the connection step. A problem is reported in plain words.

@@ -17,6 +17,12 @@ from chat_archive import ArchiveEvent, ChatArchive, MAX_ARCHIVE_BYTES, MAX_BATCH
 PROTOCOL = "native-transcript-prospective/v1"
 APP_NAMES = {"claude": "Claude Code", "codex": "Codex"}
 PAUSE_FILE = "chat-saving-paused.json"
+# One pasted picture can make a single record many megabytes, although only its text is saved.
+MAX_RECORD_BYTES = 8 * MAX_SOURCE_BYTES
+MAX_RETAINED_BYTES = 4 * MAX_ARCHIVE_BYTES
+# Codex labels each message. The finished reply is "final" in older versions and "final_answer" in newer ones.
+VISIBLE_LABELS = {None, "commentary", "final", "final_answer"}
+HIDDEN_LABELS = {"analysis", "reasoning"}
 
 
 class FormatChanged(CaptureBlocked):
@@ -219,8 +225,12 @@ def _text(record, harness):
     if message.get("type") != "message" or message.get("role") not in {"user", "assistant"}:
         return []
     role = message["role"]
-    if message.get("phase") not in {None, "commentary", "final"} or message.get("channel") not in {None, "commentary", "final"}:
-        return []
+    for label in (message.get("phase"), message.get("channel")):
+        if label in HIDDEN_LABELS:
+            return []
+        if label not in VISIBLE_LABELS:
+            # Dropping a reply silently would lose it. A new label pauses saving and says so instead.
+            raise FormatChanged("message has an unknown kind")
     metadata = message.get("internal_chat_message_metadata_passthrough") or {}
     if role == "user":
         # Native Codex also encodes harness context as user-role messages.
@@ -249,10 +259,10 @@ def _snapshot(stream, size, bridge, event, scope, session, start):
     complete_end, terminated = 0, True
     seen_meta = False
     while True:
-        line = stream.readline(MAX_SOURCE_BYTES + 1)
+        line = stream.readline(MAX_RECORD_BYTES + 1)
         if not line:
             break
-        if len(line) > MAX_SOURCE_BYTES:
+        if len(line) > MAX_RECORD_BYTES:
             raise CaptureBlocked("native source record exceeds read budget")
         if offset == start:
             prefixes[start] = hasher.hexdigest()
@@ -284,7 +294,7 @@ def _snapshot(stream, size, bridge, event, scope, session, start):
         if visible or (bridge.harness == "codex" and row.get("type") == "session_meta"):
             retained += len(line)
             visible_count += len(visible)
-            if retained > MAX_ARCHIVE_BYTES or visible_count > MAX_BATCH_EVENTS:
+            if retained > MAX_RETAINED_BYTES or visible_count > MAX_BATCH_EVENTS:
                 raise CaptureBlocked("native visible source capacity exceeded")
             prefixes[offset] = hasher.hexdigest()
             rows.append((offset, line, row))
@@ -444,8 +454,15 @@ def _capture(bridge, event):
             start = boundary["start"]
             if snapshot["size"] < start or snapshot["prefixes"].get(start) != boundary["prefix_sha256"]:
                 raise CaptureBlocked("native session prefix changed")
-            from bridge import SECRET
-            events = []
+            archive_id = _digest(f"{bridge.harness}:{scope}:{session}:{start}".encode())[:40]
+            archive = ChatArchive(bridge.root, scope=scope, authorized_scope=scope,
+                archive_id=archive_id, chat_id=archive_id, origin=bridge.harness,
+                session_id=session, authorization_check=lambda selected: selected == _scope(bridge, event, session))
+            # A message saved by an earlier version of the filter keeps the words it was saved with, as long
+            # as it still comes from the same source record. The archive itself checks that record.
+            saved_text = {m["source_event_id"]: (m["source_record_sha256"], m["text"]) for m in archive.read().messages}
+            from bridge import hide_secrets
+            events, known, first_look = [], [], {}
             for offset, line, row in rows:
                 if offset < start:
                     continue
@@ -462,9 +479,13 @@ def _capture(bridge, event):
                 if bridge.harness == "claude" and row.get("sessionId") not in {None, session}:
                     raise CaptureBlocked("source session changed")
                 for index, role, text in _text(row, bridge.harness):
-                    if SECRET.search(text):
-                        raise CaptureBlocked("visible credential requires operator decision")
+                    # A pasted password is taken out; the rest of the message is still saved.
+                    first_look[len(events) + 1] = hide_secrets(text)
+                    text = hide_secrets(text, known)
                     identity = _digest(f"{session}:{offset}:{index}".encode())
+                    before = saved_text.get(identity)
+                    if before and before[0] == _digest(line):
+                        text = before[1]
                     events.append(ArchiveEvent(
                         source_event_id=identity, source_byte_offset=offset,
                         source_end_offset=offset + len(line), source_record_sha256=_digest(line),
@@ -473,12 +494,8 @@ def _capture(bridge, event):
                         record_terminated=True, attachment_availability="not_embedded",
                         timestamp=row.get("timestamp"), revision=row.get("uuid"),
                         branch=row.get("parentUuid")))
-            archive_id = _digest(f"{bridge.harness}:{scope}:{session}:{start}".encode())[:40]
-            archive = ChatArchive(bridge.root, scope=scope, authorized_scope=scope,
-                archive_id=archive_id, chat_id=archive_id, origin=bridge.harness,
-                session_id=session, authorization_check=lambda selected: selected == _scope(bridge, event, session))
             receipt = archive.append_batch(tuple(events))
-            pending_count = reconcile_prompts(archive, epoch=epoch)
+            pending_count = reconcile_prompts(archive, epoch=epoch, aliases=first_look)
             interrupted = event.get("hook_event_name") == "Interrupt"
             return {"status": "partial" if interrupted else (
                         "pending" if pending_count or (snapshot["size"] and not snapshot["terminated"]) else "saved"),

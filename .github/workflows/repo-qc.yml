@@ -66,6 +66,9 @@ jobs:
       - name: Test doctor reports paused chat saving
         run: node scripts/test-doctor-chat-saving.mjs
 
+      - name: Test the cloud folder warning
+        run: node scripts/test-folder-check.mjs
+
       - name: Test doctor only claims depths it measured
         run: node scripts/test-doctor-honesty.mjs
 

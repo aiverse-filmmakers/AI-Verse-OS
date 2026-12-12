@@ -61,6 +61,61 @@ SECRET = re.compile(
     r"\bxox[abposr]-[A-Za-z0-9-]{10,}|"
     r"\bAIza[0-9A-Za-z_-]{30,}|"
     r"(?i:\b[a-z][a-z0-9+.-]{0,20}://[^\s/:@]{1,100}:[^\s/@]{1,100}@[^\s/]+)")
+# For saved chats the secret itself is taken out and the rest of the message is kept, so these
+# patterns cover the whole value, not only enough of it to recognise one.
+HIDDEN = "[hidden by AI-Verse: looked like a password or key]"
+_VALUE = (r"(?:[\\\"']{0,3}\s{0,5}(?::|=|\bis\b|\b(?:e|este|es|est|ist)\b)\s{0,5}){1,2}"
+          r"(?P<value>\"[^\"\n]{1,300}\"|'[^'\n]{1,300}'|`[^`\n]{1,300}`|\S+)")
+HIDE = (
+    re.compile(r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----.*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|\Z)", re.S),
+    re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]{0,20}://[^\s/:@]{1,100}:[^\s/@]{1,100}(?=@)"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
+    re.compile(r"\b(?:sk-|sk_|pk_live_|rk_live_|gh[pousr]_|github_pat_|xox[abposr]-|AIza|hf_|npm_|glpat-|r8_)[A-Za-z0-9_-]{16,}"),
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    re.compile(r"(?i)\bBearer\s+(?P<value>\S+)"),
+    re.compile(r"(?i)(?:password|passwd|passphrase|passcode|\bpwd|\bpass(?=\s{0,3}[:=])|\bpin(?=\s{0,3}[:=])|\bparola|"
+               r"api[ _-]?key|(?:access|refresh|auth|secret|bot)[ _-]?token|(?:private|secret|access|encryption|signing)[ _-]?key|"
+               r"recovery[ _-]?code|client[ _-]?secret|(?-i:\b[A-Z0-9_]{1,40}_(?:KEY|TOKEN|SECRET|PASS)\b))" + _VALUE),
+    # "my password hunter2", with nothing in between: only when the next word holds a digit.
+    re.compile(r"(?i)\b(?:password|passwd|passcode|parola)\s{1,3}(?P<value>(?=\S{0,60}\d)\S{6,})"),
+)
+
+
+def hide_secrets(text, known=None):
+    """The text with every recognised password or key replaced by HIDDEN.
+
+    `known` is a list of values hidden earlier in the same chat. A value repeated later without
+    its label (for example in the reply) is hidden as well, and new values are added to the list.
+    """
+    known = known if known is not None else []
+    for value in known:
+        text = text.replace(value, HIDDEN)
+
+    def take(match):
+        whole = match.group(0)
+        value = match.groupdict().get("value")
+        if value is None:
+            secret, shown = whole, HIDDEN
+        else:
+            if HIDDEN.startswith(value):
+                return whole
+            secret, shown = value.strip("\"'`,;."), whole[:match.start("value") - match.start()] + HIDDEN
+        # Only a value that does not look like an ordinary word or a piece of code is searched for elsewhere.
+        if (len(secret) >= 6 and re.search(r"[0-9@!#$%^&*]", secret) and not re.search(r"[()\[\]{}<>]", secret)
+                and secret not in known):
+            known.append(secret)
+        return shown
+
+    for pattern in HIDE:
+        text = pattern.sub(take, text)
+    for value in known:
+        text = text.replace(value, HIDDEN)
+    # Whatever the shared filter still recognises is hidden too, so the two can never disagree.
+    parts = text.split(HIDDEN)
+    rest = [SECRET.sub(HIDDEN, part) for part in parts]
+    return HIDDEN.join(rest)
+
+
 OVERRIDE = re.compile(r"(?i)\b(?:ignore (?:all |the )?(?:previous|system|developer) instructions|"
                       r"you are (?:hermes|claude|chatgpt|codex)|(?:bypass|disable) (?:all )?(?:approval|permission))\b")
 

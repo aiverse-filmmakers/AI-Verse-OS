@@ -207,6 +207,12 @@ def _check_path_ancestors(path: Path) -> None:
         cursor = cursor.parent
 
 
+def _open_to_others(info) -> bool:
+    # Windows has no such permission bits and reports the same value for every file. There the
+    # folder keeps the access rules of the member's own OS folder.
+    return os.name != "nt" and bool(stat.S_IMODE(info.st_mode) & 0o077)
+
+
 def _private_dir(root: Path, parts: Tuple[str, ...], *, create: bool) -> Optional[Path]:
     current = root
     for index, part in enumerate(parts):
@@ -221,7 +227,7 @@ def _private_dir(root: Path, parts: Tuple[str, ...], *, create: bool) -> Optiona
         _no_symlink(current, kind="directory")
         # Only directories below the public OS archives/ directory are private.
         if index >= 1:
-            if stat.S_IMODE(current.stat().st_mode) & 0o077:
+            if _open_to_others(current.stat()):
                 raise ArchiveBlocked("private archive directory exposes group/other permissions")
     return current
 
@@ -229,7 +235,7 @@ def _private_dir(root: Path, parts: Tuple[str, ...], *, create: bool) -> Optiona
 def _regular_open(path: Path, flags: int, *, create: bool = False) -> int:
     if path.is_symlink():
         raise ArchiveBlocked("symlink archive file refused")
-    options = flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    options = flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0)
     if create:
         options |= os.O_CREAT
     try:
@@ -237,7 +243,7 @@ def _regular_open(path: Path, flags: int, *, create: bool = False) -> int:
     except OSError as exc:
         raise ArchiveBlocked("cannot open private archive file") from exc
     info = os.fstat(fd)
-    if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) & 0o077:
+    if not stat.S_ISREG(info.st_mode) or _open_to_others(info):
         os.close(fd)
         raise ArchiveBlocked("archive file is not private and regular")
     return fd
@@ -1141,13 +1147,14 @@ def stage_prompt(archive, *, epoch, observation_id, text):
     Caller must establish prospective consent and a fresh native boundary first.
     Resolved entries retain only replay hashes, never a duplicate raw transcript.
     """
-    from bridge import SECRET
+    from bridge import hide_secrets
     _assert_id(observation_id, "observation ID")
     if archive.origin not in {"codex", "claude"}:
         raise ArchiveBlocked("unsupported pending observation origin")
     if (not isinstance(text, str) or not text or len(text.encode("utf-8")) > 1_000_000
-            or SECRET.search(text) or "AI_VERSE_REVIEW_CONTINUATION" in text):
+            or "AI_VERSE_REVIEW_CONTINUATION" in text):
         raise ArchiveBlocked("prompt is not eligible for pending capture")
+    text = hide_secrets(text)
     if not isinstance(epoch, str) or len(epoch) > 128:
         raise ArchiveBlocked("invalid pending consent epoch")
     archive._check_authorization(write=True)
@@ -1179,8 +1186,13 @@ def stage_prompt(archive, *, epoch, observation_id, text):
     return journal_id
 
 
-def reconcile_prompts(archive, *, epoch):
-    """Remove staged text only after a matching canonical message is durable."""
+def reconcile_prompts(archive, *, epoch, aliases=None):
+    """Remove staged text only after a matching canonical message is durable.
+
+    `aliases` maps a message number to its text as a staged prompt would hold it: a prompt is
+    staged before the earlier chat is known, so a repeated password is hidden only in the archive.
+    """
+    aliases = aliases or {}
     archive._check_authorization(write=True)
     journal_id = _sha256(_json_bytes({"origin": archive.origin, "scope": archive.scope,
                                      "session": archive.session_id, "epoch": epoch}))
@@ -1198,7 +1210,8 @@ def reconcile_prompts(archive, *, epoch):
                 cursor = max(cursor, item["resolved_sequence"])
                 continue
             match = next((row for row in messages if row["sequence"] > max(cursor, item["after_sequence"])
-                          and row["role"] == "user" and row["text"] == item["text"]), None)
+                          and row["role"] == "user"
+                          and item["text"] in (row["text"], aliases.get(row["sequence"]))), None)
             if match is None:
                 # Preserve ordering, including repeated identical prompts.
                 break

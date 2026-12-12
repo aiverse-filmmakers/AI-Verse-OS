@@ -8,7 +8,7 @@ import unittest
 
 PACKAGE = Path(__file__).resolve().parents[2] / "packages" / "ai-verse-codex-learning"
 sys.path.insert(0, str(PACKAGE))
-from bridge import SECRET, Refused, no_secrets
+from bridge import HIDDEN, SECRET, Refused, hide_secrets, no_secrets
 
 SECRETS = {
     "password": "password: hunter2",
@@ -98,6 +98,67 @@ class SecretFilterTests(unittest.TestCase):
                 started = time.perf_counter()
                 SECRET.search(text)
                 self.assertLess(time.perf_counter() - started, 1.0, name)
+
+
+class HideSecretsTests(unittest.TestCase):
+    """Saved chats keep the message and lose only the password."""
+    def test_every_known_shape_is_taken_out_and_the_rest_stays(self):
+        values = {"password": "hunter2", "password with is": "hunter2", "assignment": "abc12345xyz",
+                  "client secret": "abcdef123456", "api key": "zzzzzz123456", "quoted token": "abcdef123456",
+                  "bearer": "abc.def-ghi_123", "env var": "hunter2secret", "json password": "hunter2secret",
+                  "api key long": "abcdefghijk1", "secret long word": "abcdefghijklmnop", "database url": "s3cretpw"}
+        for name, sample in SECRETS.items():
+            with self.subTest(name):
+                cleaned = hide_secrets(f"please log in, {sample} and then open the report")
+                self.assertIn(HIDDEN, cleaned)
+                self.assertNotIn(values.get(name, sample), cleaned)
+                self.assertTrue(cleaned.startswith("please log in, "))
+                if name != "pem":  # an unfinished key block hides everything after it
+                    self.assertTrue(cleaned.endswith("and then open the report"), cleaned)
+
+    def test_other_ways_people_paste_a_password(self):
+        for sample, secret in {
+            "password is : hunter22": "hunter22", "my password hunter22": "hunter22", "parola e hunter22": "hunter22",
+            'password: "correct horse battery"': "horse", "Password:\nhunter22": "hunter22", "password: **hunter22**": "hunter22",
+            "pass: hunter22": "hunter22", "PIN: 4821": "4821", "ELEVEN_KEY=abc123def456": "abc123def456",
+            "sk_" + "a1b2" * 8: "a1b2a1b2", "hf_" + "Ab1c" * 8: "Ab1cAb1c",
+            "password: " + "a1" * 3000: "a1a1a1",
+        }.items():
+            with self.subTest(sample[:30]):
+                self.assertNotIn(secret, hide_secrets(sample))
+
+    def test_a_whole_private_key_block_is_hidden(self):
+        block = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\nAAAAB3Nza\n-----END OPENSSH PRIVATE KEY-----"
+        self.assertEqual(hide_secrets(f"use this {block} for the server"), f"use this {HIDDEN} for the server")
+        self.assertNotIn("b3Blbn", hide_secrets(block[:60]))
+
+    def test_a_password_repeated_without_its_label_is_hidden_later(self):
+        known = []
+        hide_secrets("the password is hunter22.", known)
+        self.assertEqual(hide_secrets("I typed hunter22 and it worked", known), f"I typed {HIDDEN} and it worked")
+        known = []
+        hide_secrets("the password is incorrect", known)
+        hide_secrets("api_key = os.environ['KEY2']", known)
+        self.assertEqual(hide_secrets("that answer is incorrect", known), "that answer is incorrect")
+        self.assertEqual(known, [])
+
+    def test_ordinary_text_is_untouched_and_hiding_twice_changes_nothing(self):
+        for sentence in PROSE + ["The primary_key = id column", "I passed: it was easy", "Spin: the wheel"]:
+            with self.subTest(sentence):
+                self.assertEqual(hide_secrets(sentence), sentence)
+        for sample in SECRETS.values():
+            once = hide_secrets(sample)
+            self.assertEqual(hide_secrets(once), once)
+
+    def test_hostile_input_stays_fast(self):
+        size = 200_000
+        for name, text in {"label": "password" * (size // 8), "spaces": "password" + " " * size, "quote": 'password: "' + "a" * size,
+                           "upper": "A" * size, "upper parts": "A_" * (size // 2), "pem": "-----BEGIN PRIVATE KEY-----" * (size // 27),
+                           "eq": "password" + "=" * size, "scheme": "a" * size + "://"}.items():
+            with self.subTest(name):
+                started = time.perf_counter()
+                hide_secrets(text)
+                self.assertLess(time.perf_counter() - started, 3.0, name)
 
 
 if __name__ == "__main__":

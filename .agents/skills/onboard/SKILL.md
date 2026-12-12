@@ -116,6 +116,14 @@ Do not add an eighth primary question. Ask one missing applicable question at a 
 
 When `direction_owner = brain`, Q2 belongs to Brain onboarding and is not written by OS. OS may use a Brain-generated reference view for operational relevance.
 
+## Saving chats: ask once, only on first setup or a full intake
+
+Run `scripts/ai-verse node bin/ai-verse-os.mjs doctor --json --dir .` and read `checks.chat_saving.on` and `.aiverse/os/connect.json`. If `save_chats` is already there, the operator has answered: do not ask again. If it is missing, ask one plain question after the first useful work, never before it:
+
+> Do you want me to keep a copy of our chats in this folder, so nothing you said gets lost? It stays on your computer, and passwords or keys I recognise are taken out. Yes or no?
+
+On a clear yes run `scripts/ai-verse node bin/ai-verse-os.mjs connect --save-chats --dir .`, on a no run the same command with `--do-not-save-chats`. No answer means no: change nothing. Say that saving starts with the next new chat. This is a setting, not an eighth intake question.
+
 ## Step 4 - create or refresh only useful operator state
 
 Using only supported facts, create or refresh as relevant:

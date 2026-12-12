@@ -134,8 +134,50 @@ try:
     assert "chat_listing" not in result
     assert len(library.read_index(personal)["skills"]) == 2
     proposal_id = result["skills_submission"]["proposal_id"]
-    promoted = subprocess.run([*command, "proposals", "apply", proposal_id, "--approved-by", "fixture-user", "--json"], capture_output=True, text=True, check=True, encoding="utf-8")
-    promoted = json.loads(promoted.stdout)
+    # The member route: see what waits, read it, say yes, and find it in the next chat.
+    def decide(*words):
+        done = subprocess.run([sys.executable, str(root / "scripts/learned-skills.py"), "--root", str(root), "--json", *words],
+                              capture_output=True, text=True, encoding="utf-8")
+        assert done.returncode in {0, 1} and done.stdout, done.stderr
+        return done.returncode, json.loads(done.stdout)
+    second = {**candidate_data, "candidate_id": "runtime-shared-method-v2", "summary": "Newer version"}
+    second_text = '---\nname: learned-method\ndescription: A newer verified learned method\n---\nReview, verify and report an outcome.\n'
+    assert request("skills.learning-candidate", {"candidate": second, "skill_md": second_text, "task_evidence": {"substantial_task": True}})["status"] == "succeeded"
+    code, waiting = decide("list")
+    assert code == 0 and [row["id"] for row in waiting["waiting"]] == [proposal_id, "runtime-shared-method-v2"], waiting
+    assert waiting["waiting"][0]["what_it_does"] == "A different verified learned method"
+    assert waiting["waiting"][0]["other_versions"] == ["runtime-shared-method-v2"]
+    code, shown = decide("show", "runtime-shared-method-v2")
+    assert code == 0 and shown["skill_md"] == second_text, shown
+    code, unclear = decide("approve", "learned-method")
+    assert code == 1 and "2 versions" in unclear["reason"], unclear
+    assert len(library.read_index(personal)["skills"]) == 2, "an unclear yes must switch nothing on"
+    code, approved = decide("approve", proposal_id)
+    assert code == 0 and approved["state"] == "on" and approved["chat_listing"]["state"] == "listed", approved
+    assert approved["other_versions"] == ["runtime-shared-method-v2"]
+    assert decide("approve", proposal_id)[1]["state"] == "already-on"
+    code, turned_down = decide("reject", "learned-method", "--reason", "older draft")
+    assert code == 0 and turned_down["id"] == "runtime-shared-method-v2", turned_down
+    assert decide("list")[1]["waiting"] == []
+    assert decide("approve", "runtime-shared-method-v2")[0] == 1
+    # A skill nobody confirmed as reusable stays a draft, and the member is told what to do next.
+    private = {**candidate_data, "candidate_id": "runtime-private-method", "scope": "operator", "skill_id": "private-method"}
+    private.pop("portability")
+    drafted = request("skills.learning-candidate", {"candidate": private, "skill_md": '---\nname: private-method\ndescription: Draft with no reuse check\n---\nOne step.\n', "task_evidence": {"substantial_task": True}}, scope="operator")
+    assert drafted["status"] == "succeeded", drafted
+    code, held = decide("approve", "private-method")
+    assert code == 1 and "draft is kept" in held["reason"], held
+    assert decide("reject", "private-method")[0] == 0
+    # A yes can be taken back.
+    temporary = {**candidate_data, "candidate_id": "runtime-temporary", "skill_id": "temporary-method"}
+    assert request("skills.learning-candidate", {"candidate": temporary, "skill_md": '---\nname: temporary-method\ndescription: Colour swatch naming\n---\nName each swatch by its hue.\n', "task_evidence": {"substantial_task": True}})["status"] == "succeeded"
+    assert decide("approve", "temporary-method")[1]["state"] == "on"
+    assert (root / ".claude/skills/temporary-method/SKILL.md").is_file()
+    code, undone = decide("undo", "runtime-temporary")
+    assert code == 0 and undone["state"] == "off" and undone["chat_listing_refreshed"] is True, undone
+    assert not (root / ".claude/skills/temporary-method").exists()
+    assert not any(x["id"].endswith("temporary-method") for x in host.list_capabilities("workspace:beta"))
+    promoted = json.loads(subprocess.run([*command, "proposals", "inspect", proposal_id, "--json"], capture_output=True, text=True, check=True, encoding="utf-8").stdout)
     learned_id = promoted["member_import"]["qualified_id"]
     assert any(x["id"] == learned_id for x in host.list_capabilities("workspace:beta"))
     assert skills.pin_active_generation(fixture.root, skills.digest).generation_id == before

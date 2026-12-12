@@ -19,6 +19,7 @@ finished work into a skill, so both paths produce the same result.
 | See how a skill is set up | Find it, then explain in plain words: what it does, who owns it (shipped or theirs), what it needs, and the current project's adjustments |
 | Change a skill | Ask one question: "just this project" or "change the skill itself". Then follow section 6 or 7 |
 | List skills | Run `scripts/ai-verse node scripts/skills-list.mjs` (add `--scope workspace:<id>` inside a project) and show its two groups: "Skills" and "My skills" |
+| See, approve or turn down skills the OS learned | Run `scripts/ai-verse python scripts/learned-skills.py list`, say what each one does, ask, then `approve` or `reject` the exact one they answered for. `show` prints the full text, `undo` switches an approved one off again |
 
 After a skill of the operator's own is saved, changed or removed, run
 `scripts/ai-verse node scripts/sync-my-skills.mjs` so Claude and Codex in this OS folder see it

@@ -18,6 +18,13 @@ If your own skills still live outside the folder, it tells you. Fix that with:
 It copies them into `my-skills/`, checks every file, and switches over. Your old skills
 folder is left alone until you delete it.
 
+## If iCloud, OneDrive, Dropbox or Google Drive keeps the folder
+
+These services can move files you have not opened lately off your computer, and then your
+assistant waits for each one to download. Setup, update and `ai-verse-os doctor` tell you when
+they see this, and what to click so the folder always stays on your computer. Use the OS on one
+computer at a time, because two computers changing it together can leave double files.
+
 ## Rename or move the folder on the same computer
 
 Move it, then run once inside the moved folder:

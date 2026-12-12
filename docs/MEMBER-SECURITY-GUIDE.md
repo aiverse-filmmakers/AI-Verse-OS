@@ -14,6 +14,14 @@ A web page, PDF, email or skill can contain hidden instructions for your AI. If 
 - Shows you a plain report before an outside skill or repo is added.
 - Labels anything remembered from the web as unconfirmed.
 
+## If you let the OS save your chats
+
+The OS asks you once, and keeps nothing until you say yes. The copy stays in your OS folder (`archives/private-chat-history/`) and is never uploaded by the OS. If a cloud service such as iCloud keeps that folder, the copy goes there too.
+
+Passwords and keys that the OS recognises are taken out before a message is written. It recognises common shapes, such as "password: ..." or a known kind of API key. It cannot recognise a password pasted on its own with nothing around it, so still keep passwords out of your chats.
+
+To change your answer: `ai-verse-os connect --save-chats` or `ai-verse-os connect --do-not-save-chats`.
+
 ## Your ten habits
 
 - [ ] Update Claude Code and Codex at least weekly.

@@ -3,13 +3,13 @@
   "id": "ai-verse-codex-learning",
   "version": "0.3.0-local",
   "files": {
-    "bridge.py": "d919a2fe932a90a16982aa5058ff251935f6341c3a7318cd78050cfe02166990",
+    "bridge.py": "e156432fb432937354e784e1036a02c57338be61271b8564b5798739e7735910",
     "lifecycle.py": "0bfdd974324fdd41ac8203dbc18a132a8d21acc23d679f0cbc79c7856291cefa",
     "install.py": "9ab61b867f3a832d4070ec628e722c198faabe373a23e16b097ebb372151fb86",
     "maintenance.py": "812666fc6ce4eb19cd33a310e3b3a2074483a2fc57a226cf859932df1081f2e6",
     "inspect_runtime.py": "be384afb82d3d78a0f4b084d81e5f730b764e888a601d05a0f1f8b94e6cf805f",
     "INSTRUCTIONS.md": "b6fbf8b09b6bedf4078948ce43c4b539d8e52e4bacc0cb994c2a54ba9be00407",
-    "README.md": "6d5340e0a9b7ece3ec025b510ede6e190428666ebc5bf0fe2ede2c61118e6ab2",
+    "README.md": "99c26e42d503e7bb8b2c68ab1bbf377429f713b65f7ad47510eb15a035304093",
     "REVIEW-SCHEMA.md": "8b8bb54c08ba79d945a956bcdd41a240efaace270f2903b837cadee571c60a6d",
     "SETUP.md": "af7215c2e0f25e9a9e4713eff8dace1bd10bf518822317a3f81aee90b67ad3a1",
     "intent.py": "f418171e744ce5a8a288a2683cc6c21c319aa478ba9cbe5a2e43657440de5e49",
@@ -17,8 +17,8 @@
     "INTENT.md": "2cd30c4aa95644d75d4b70ef2ec2bfe4a11aab5995d223edc78613cda72ebaa7",
     "reflect.py": "43c76461f2b52475bbea7b40de18d35d1542c2f0cbd02127045d52cf6f5b40bf",
     "claude_transcript.py": "d41155882c3399619977563cec302b62c4fcf99d09913f29612bd6bd26727695",
-    "chat_archive.py": "45ed1c3ba1468750930127fe33ba48b01a8e4f587061cdd11dbad78ddd470282",
-    "claude_capture.py": "6b22d658b3197b8bc4674ff8293c3bf1edf672b528d096fc3cc270104ce7d885",
-    "prospective_capture.py": "28b96797681f3e20260b27ef8dd4a8a48360d554524fd23ba6037a2134bbb774"
+    "chat_archive.py": "0354e004591d4b9fad98da69ffd37ce0f1062be0aed06c7dd84f29566e1081b6",
+    "claude_capture.py": "2624847f9121c06ec6b665fee061645f3d102382314c63921df56c44ee7d4481",
+    "prospective_capture.py": "559d173e8630b248bcadc1a2bad5607a0ece53fa0d4a1415b68b9eebb0d59971"
   }
 }

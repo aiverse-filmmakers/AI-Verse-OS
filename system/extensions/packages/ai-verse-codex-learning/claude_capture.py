@@ -72,6 +72,82 @@ def _normal_dir(info):
     return stat.S_ISDIR(info.st_mode)
 
 
+def _folder_snapshot(info) -> tuple:
+    # A chat app adds and removes other files next to the chat all the time, so a folder's size and
+    # dates say nothing. Which folder it is must not change.
+    return (_identity(info), info.st_mode)
+
+
+def _read_open_file(fd, initial, visit):
+    if visit is not None:
+        # The prospective reader consumes bounded individual records and
+        # discards hidden source rows. The same open descriptors and final
+        # identity checks still protect the entire native source snapshot.
+        with os.fdopen(os.dup(fd), "rb") as stream:
+            data = visit(stream, initial.st_size)
+        return data, os.lseek(fd, 0, os.SEEK_CUR)
+    if initial.st_size > MAX_SOURCE_BYTES:
+        raise CaptureBlocked("transcript exceeds fixture read budget")
+    data_parts = []
+    remaining = MAX_SOURCE_BYTES + 1
+    while remaining > 0:
+        block = os.read(fd, min(65536, remaining))
+        if not block:
+            break
+        data_parts.append(block)
+        remaining -= len(block)
+    data = b"".join(data_parts)
+    if len(data) > MAX_SOURCE_BYTES:
+        raise CaptureBlocked("transcript exceeds fixture read budget")
+    return data, len(data)
+
+
+def _is_link(info):
+    # Windows junctions are not symlinks, but they redirect a folder in the same way.
+    junction = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", None)
+    return stat.S_ISLNK(info.st_mode) or (junction is not None and getattr(info, "st_reparse_tag", 0) == junction)
+
+
+def _supplied_source_windows(path, visit):
+    """Windows has no directory descriptors, so every folder is checked by name before and after the read.
+
+    The open file itself cannot be replaced on Windows while it is being read.
+    """
+    fd = None
+    try:
+        folders = list(reversed(path.parents))
+        before = []
+        for folder in folders:
+            info = folder.lstat()
+            if not _normal_dir(info) or _is_link(info):
+                raise CaptureBlocked("transcript directory is not physical")
+            before.append((folder, _folder_snapshot(info)))
+        pre = path.lstat()
+        if not _normal_file(pre) or _is_link(pre):
+            raise CaptureBlocked("transcript is not a physical regular file")
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+        initial = os.fstat(fd)
+        if not _normal_file(initial) or _identity(initial) != _identity(pre):
+            raise CaptureBlocked("transcript changed during open")
+        data, count = _read_open_file(fd, initial, visit)
+        after = os.fstat(fd)
+        if count != initial.st_size or after.st_size != initial.st_size or after.st_mtime_ns != initial.st_mtime_ns:
+            raise CaptureBlocked("transcript changed during read")
+        if _identity(path.lstat()) != _identity(initial):
+            raise CaptureBlocked("transcript path changed during read")
+        for folder, expected in before:
+            if _folder_snapshot(folder.lstat()) != expected:
+                raise CaptureBlocked("transcript directory identity changed during read")
+        return data
+    except (OSError, ValueError) as exc:
+        if isinstance(exc, CaptureBlocked):
+            raise
+        raise CaptureBlocked("transcript unavailable or changed during open") from None
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
 def _supplied_source(path_string: str, session_id: str, *, visit=None):
     """Read ONLY the session's supplied path through no-follow directory FDs.
 
@@ -88,6 +164,8 @@ def _supplied_source(path_string: str, session_id: str, *, visit=None):
         raise CaptureBlocked("transcript_path does not match supplied session")
     if not isinstance(session_id, str) or len(session_id) > 128:
         raise CaptureBlocked("invalid source session")
+    if os.name == "nt":
+        return _supplied_source_windows(path, visit)
     nofollow = getattr(os, "O_NOFOLLOW", None)
     directory_flag = getattr(os, "O_DIRECTORY", None)
     if nofollow is None or directory_flag is None or _NATIVE_OS_OPEN not in os.supports_dir_fd:
@@ -107,8 +185,8 @@ def _supplied_source(path_string: str, session_id: str, *, visit=None):
             raise CaptureBlocked("source root is not a physical directory")
         parent = os.open(base, os.O_RDONLY | directory_flag | nofollow)
         handles.append(parent)
-        path_prefixes.append((base, _file_snapshot(root_stat)))
-        if _file_snapshot(os.fstat(parent)) != _file_snapshot(root_stat):
+        path_prefixes.append((base, _folder_snapshot(root_stat)))
+        if _folder_snapshot(os.fstat(parent)) != _folder_snapshot(root_stat):
             raise CaptureBlocked("source directory changed during open")
         current = base
         for part in parts[:-1]:
@@ -119,9 +197,9 @@ def _supplied_source(path_string: str, session_id: str, *, visit=None):
             fd = os.open(part, os.O_RDONLY | directory_flag | nofollow, dir_fd=parent)
             handles.append(fd)
             parent = fd
-            if _file_snapshot(os.fstat(fd)) != _file_snapshot(before):
+            if _folder_snapshot(os.fstat(fd)) != _folder_snapshot(before):
                 raise CaptureBlocked("transcript directory changed during open")
-            path_prefixes.append((current, _file_snapshot(before)))
+            path_prefixes.append((current, _folder_snapshot(before)))
 
         pre = path.lstat()
         if not _normal_file(pre) or stat.S_ISLNK(pre.st_mode):
@@ -131,28 +209,7 @@ def _supplied_source(path_string: str, session_id: str, *, visit=None):
         initial = os.fstat(fd)
         if not _normal_file(initial) or _file_snapshot(initial) != _file_snapshot(pre):
             raise CaptureBlocked("transcript changed during open")
-        if visit is None:
-            if initial.st_size > MAX_SOURCE_BYTES:
-                raise CaptureBlocked("transcript exceeds fixture read budget")
-            data_parts = []
-            remaining = MAX_SOURCE_BYTES + 1
-            while remaining > 0:
-                block = os.read(fd, min(65536, remaining))
-                if not block:
-                    break
-                data_parts.append(block)
-                remaining -= len(block)
-            data = b"".join(data_parts)
-            count = len(data)
-            if count > MAX_SOURCE_BYTES:
-                raise CaptureBlocked("transcript exceeds fixture read budget")
-        else:
-            # The prospective reader consumes bounded individual records and
-            # discards hidden source rows. The same open descriptors and final
-            # identity checks still protect the entire native source snapshot.
-            with os.fdopen(os.dup(fd), "rb") as stream:
-                data = visit(stream, initial.st_size)
-            count = os.lseek(fd, 0, os.SEEK_CUR)
+        data, count = _read_open_file(fd, initial, visit)
         after = os.fstat(fd)
         if count != initial.st_size or _file_snapshot(after) != _file_snapshot(initial):
             raise CaptureBlocked("transcript changed during read")
@@ -161,7 +218,7 @@ def _supplied_source(path_string: str, session_id: str, *, visit=None):
             raise CaptureBlocked("transcript path changed during read")
         for folder_path, expected in path_prefixes:
             observed = folder_path.lstat()
-            if not _normal_dir(observed) or _file_snapshot(observed) != expected:
+            if not _normal_dir(observed) or _folder_snapshot(observed) != expected:
                 raise CaptureBlocked("transcript directory identity changed during read")
         return data
     except (FileNotFoundError, PermissionError, OSError, ValueError) as exc:

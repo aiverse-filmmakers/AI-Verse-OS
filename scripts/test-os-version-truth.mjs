@@ -40,7 +40,7 @@ try {
   git(temp, 'clone', origin, work);
   git(work, 'checkout', '-B', 'main');
   const overlay = (dir) => {
-    for (const rel of ['bin/ai-verse-os.mjs', 'scripts/os-version.mjs', 'scripts/toolchain.mjs', 'system/toolchain/manifest.json']) {
+    for (const rel of ['bin/ai-verse-os.mjs', 'bin/connect-claude.mjs', 'bin/folder-check.mjs', 'scripts/os-version.mjs', 'scripts/toolchain.mjs', 'system/toolchain/manifest.json']) {
       fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
       fs.copyFileSync(path.join(repo, rel), path.join(dir, rel));
     }

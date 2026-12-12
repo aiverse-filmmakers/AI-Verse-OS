@@ -158,10 +158,10 @@ class ProspectiveCaptureTests(unittest.TestCase):
         with self.assertRaises(ArchiveBlocked):
             pending_prompts(copy, 'operator', lambda scope: True, journal_id=page['journal_id'])
 
-    def test_pending_is_not_written_when_private_disabled_secret_or_stale_consent(self):
+    def test_pending_is_not_written_when_private_disabled_or_stale_consent(self):
         capture.capture(self.host, self.event)
         self.event.update(hook_event_name='UserPromptSubmit', prompt='public', turn_id='turn-1')
-        for mode in ('private', 'off', 'epoch', 'secret'):
+        for mode in ('private', 'off', 'epoch'):
             with self.subTest(mode=mode):
                 self.host.config = {'chat_history': 'prospective'}
                 self.host.saved.pop('chat_history_private', None)
@@ -170,9 +170,49 @@ class ProspectiveCaptureTests(unittest.TestCase):
                 if mode == 'private': self.event['capture_opt_out'] = True
                 if mode == 'off': self.host.config['chat_history'] = 'off'
                 if mode == 'epoch': self.host.config['chat_history_epoch'] = 'changed'
-                if mode == 'secret': self.event['prompt'] = '-----BEGIN PRIVATE KEY-----'
                 capture.capture(self.host, self.event)
                 self.assertEqual(self.pending()[0]['items'], [])
+
+    def test_a_pasted_password_is_hidden_and_the_chat_keeps_saving(self):
+        from bridge import HIDDEN
+        capture.capture(self.host, self.event)
+        first = 'log in, the password is hunter22, then open the report'
+        self.event.update(hook_event_name='UserPromptSubmit', prompt=first, turn_id='turn-1')
+        capture.capture(self.host, self.event)
+        self.assertNotIn('hunter22', json.dumps(self.pending()))
+        def everything():
+            return b''.join(p.read_bytes() for p in (self.root / 'archives').rglob('*') if p.is_file())
+        self.assertNotIn(b'hunter22', everything())
+        self.append('user', first)
+        self.append('assistant', 'I used hunter22 and it worked')
+        self.event.update(hook_event_name='Stop')
+        self.assertEqual(capture.capture(self.host, self.event)['status'], 'saved')
+        # The same password again, without its label: hidden in the archive, and not left waiting.
+        second = 'try hunter22 on the other site'
+        self.event.update(hook_event_name='UserPromptSubmit', prompt=second, turn_id='turn-2')
+        capture.capture(self.host, self.event)
+        self.append('user', second)
+        self.append('assistant', 'done')
+        self.event.update(hook_event_name='Stop')
+        receipt = capture.capture(self.host, self.event)
+        self.assertEqual((receipt['status'], receipt['pending_prompts']), ('saved', 0))
+        self.assertEqual([m['text'] for m in self.messages()], [
+            f'log in, the password is {HIDDEN} then open the report', f'I used {HIDDEN} and it worked',
+            f'try {HIDDEN} on the other site', 'done'])
+        self.assertNotIn(b'hunter22', everything())
+        self.assertEqual(capture.capture(self.host, self.event)['saved'], 0)
+
+    def test_a_better_filter_never_stops_a_chat_that_is_already_being_saved(self):
+        import bridge
+        capture.capture(self.host, self.event)
+        self.append('user', 'the code word is tulip')
+        self.event['hook_event_name'] = 'Stop'
+        self.assertEqual(capture.capture(self.host, self.event)['saved'], 1)
+        self.append('user', 'tulip again')
+        stricter = lambda text, known=None: text.replace('tulip', bridge.HIDDEN)
+        with mock.patch.object(bridge, 'hide_secrets', stricter):
+            self.assertEqual(capture.capture(self.host, self.event)['saved'], 1)
+        self.assertEqual([m['text'] for m in self.messages()], ['the code word is tulip', bridge.HIDDEN + ' again'])
 
     def test_pending_reconciliation_retries_after_commit_without_duplicate_text(self):
         import chat_archive
@@ -260,9 +300,11 @@ class ProspectiveCaptureTests(unittest.TestCase):
 
     def test_oversized_native_record_still_fails_closed(self):
         capture.capture(self.host, self.event)
-        self.source.write_bytes(b'x' * (capture.MAX_SOURCE_BYTES + 1) + b'\n')
+        self.source.write_bytes(b'x' * 1001 + b'\n')
         self.event['hook_event_name'] = 'Stop'
-        self.assertEqual(capture.capture(self.host, self.event)['status'], 'blocked')
+        with mock.patch.object(capture, 'MAX_RECORD_BYTES', 1000):
+            receipt = capture.capture(self.host, self.event)
+        self.assertEqual((receipt['status'], receipt['reason']), ('blocked', 'native source record exceeds read budget'))
         self.assertEqual(self.files(), [])
 
     def test_interruption_status_is_partial_with_durable_message_checkpoint(self):
@@ -343,6 +385,55 @@ class ProspectiveCaptureTests(unittest.TestCase):
         self.event['hook_event_name'] = 'Stop'
         self.assertEqual(capture.capture(self.host, self.event)['saved'], 2)
         self.assertEqual([m['text'] for m in self.messages()], ['real user', 'real reply'])
+
+
+    def codex_reply(self, phase, text):
+        return {'type': 'response_item', 'payload': {'type': 'message', 'role': 'assistant', 'phase': phase,
+                                                     'content': [{'type': 'output_text', 'text': text}]}}
+
+    def start_codex(self):
+        self.host.harness = 'codex'
+        self.source = self.root / 'rollout-session.jsonl'
+        self.event['transcript_path'] = str(self.source)
+        self.source.write_text(json.dumps({'type': 'session_meta', 'payload': {'id': 'session', 'cli_version': '0.176.0', 'cwd': str(self.root)}}) + '\n', encoding="utf-8")
+        self.assertEqual(capture.capture(self.host, self.event)['status'], 'recording')
+        self.event['hook_event_name'] = 'Stop'
+        self.more({'type': 'response_item', 'payload': {'type': 'message', 'role': 'user', 'content': [{'type': 'input_text', 'text': 'question'}], 'internal_chat_message_metadata_passthrough': {'content_item_kinds': ['user.text'], 'content_item_metadata': [{'provenance': {'type': 'user'}}]}}})
+
+    def more(self, row):
+        with self.source.open('ab') as f: f.write(json.dumps(row).encode() + b'\n')
+
+    def test_the_finished_codex_reply_is_saved(self):
+        self.start_codex()
+        self.more(self.codex_reply('commentary', 'looking'))
+        self.more(self.codex_reply('final_answer', 'the answer'))
+        capture.capture(self.host, self.event)
+        self.assertEqual([m['text'] for m in self.messages()], ['question', 'looking', 'the answer'])
+
+    def test_a_new_kind_of_codex_reply_pauses_instead_of_vanishing(self):
+        self.start_codex()
+        self.more(self.codex_reply('closing_words', 'the answer'))
+        receipt = capture.capture(self.host, self.event)
+        self.assertEqual((receipt['status'], receipt['reason']), ('paused', 'message has an unknown kind'))
+
+    def test_a_large_pasted_picture_does_not_stop_the_chat(self):
+        capture.capture(self.host, self.event)
+        self.append('user', [{'type': 'text', 'text': 'look at this'}, {'type': 'image', 'source': {'data': 'A' * 9_500_000}}])
+        self.append('assistant', 'a nice picture')
+        self.event['hook_event_name'] = 'Stop'
+        self.assertEqual(capture.capture(self.host, self.event)['saved'], 2)
+        self.assertLess(sum(f.stat().st_size for f in self.files()), 10_000)
+
+    def test_other_files_changing_next_to_the_chat_do_not_block_it(self):
+        capture.capture(self.host, self.event)
+        self.append('user', 'hello')
+        self.event['hook_event_name'] = 'Stop'
+        real = capture._snapshot
+        def busy(*args):
+            (self.root / 'another-chat.jsonl').write_bytes(b'x')
+            return real(*args)
+        with mock.patch.object(capture, '_snapshot', busy):
+            self.assertEqual(capture.capture(self.host, self.event)['saved'], 1)
 
 
 class FormatCheckTests(unittest.TestCase):

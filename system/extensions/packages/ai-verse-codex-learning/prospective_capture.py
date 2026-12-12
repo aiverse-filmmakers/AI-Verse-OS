@@ -236,8 +236,11 @@ def _text(record, harness):
         # Native Codex also encodes harness context as user-role messages.
         # Only the actual user.text provenance is eligible for the archive.
         kinds = metadata.get("content_item_kinds", [])
-        provenance = metadata.get("content_item_metadata", [])
-        if "user.text" not in kinds or not any(
+        if "user.text" not in kinds:
+            return []
+        # Newer Codex versions leave this list out. When it is there it must also name the user.
+        provenance = metadata.get("content_item_metadata")
+        if provenance is not None and not any(
             isinstance(m, dict) and m.get("provenance", {}).get("type") == "user"
             for m in provenance
         ):
@@ -273,6 +276,12 @@ def _snapshot(stream, size, bridge, event, scope, session, start):
             offset += len(line)
             terminated = False
             break
+        if not line.strip():
+            # An app can leave an empty line after an interrupted write. It holds no message.
+            hasher.update(line)
+            offset += len(line)
+            complete_end = offset
+            continue
         row = _json(line)
         _check_format(row, bridge.harness)
         visible = _text(row, bridge.harness)

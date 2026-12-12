@@ -127,6 +127,16 @@ Lifecycle exit behavior is stable:
 
 Descriptors are introspection surfaces and return successfully even when the described component is absent or not ready.
 
+Settings you can change at any time:
+
+```bash
+ai-verse-os connect --save-chats          # keep a private copy of your chats in this folder
+ai-verse-os connect --do-not-save-chats
+```
+
+Learned skills wait for your yes. Ask your assistant what is waiting, or run
+`scripts/ai-verse python scripts/learned-skills.py list`, then `approve` or `reject` one by name.
+
 ## Use
 
 After `setup` and a green `doctor`:

@@ -136,6 +136,38 @@ try {
     assert.ok(Buffer.compare(before, fs.readFileSync(settingsFile)) === 0);
   }
 
+  // 3b. Saving chats: off until the member says yes, then remembered, and a later "no" is never undone.
+  {
+    const config = () => JSON.parse(fs.readFileSync(path.join(root, '.aiverse', 'extensions', PACKAGE_ID, 'config.json'), 'utf8'));
+    const doctorSays = () => JSON.parse(cli(['doctor', '--json'], 'claude').stdout).checks.chat_saving.on;
+    assert.notEqual(config().chat_history, 'prospective', 'a run that could not ask must not save chats');
+    assert.equal(doctorSays(), false);
+    assert.match(cli(['connect'], 'claude').out, /Saving your chats is off, because this run could not ask you\. To switch it on: ai-verse-os connect --save-chats/);
+    const on = cli(['connect', '--save-chats'], 'claude');
+    assert.equal(on.status, 0, on.out);
+    assert.match(on.out, /Saving your chats is on\. It starts with your next new chat/);
+    assert.ok(!/Nothing changed/.test(on.out));
+    noDashProse(on.out.replace(/--[a-z-]+/g, ''));
+    assert.equal(config().chat_history, 'prospective');
+    assert.equal(doctorSays(), true);
+    assert.equal(JSON.parse(fs.readFileSync(connectFile, 'utf8')).save_chats, 'on');
+    // A repaired install gets the member's answer back.
+    const lost = config(); delete lost.chat_history;
+    fs.writeFileSync(path.join(root, '.aiverse', 'extensions', PACKAGE_ID, 'config.json'), JSON.stringify(lost));
+    cli(['connect'], 'claude');
+    assert.equal(config().chat_history, 'prospective');
+    // Switched off straight in the settings: the next update leaves it off.
+    fs.writeFileSync(path.join(root, '.aiverse', 'extensions', PACKAGE_ID, 'config.json'), JSON.stringify({ ...config(), chat_history: 'off' }));
+    cli(['connect'], 'claude');
+    assert.equal(config().chat_history, 'off');
+    cli(['connect', '--save-chats'], 'claude');
+    const off = cli(['connect', '--do-not-save-chats'], 'claude');
+    assert.match(off.out, /Saving your chats is off\. Chats saved before are still in this OS folder/);
+    assert.equal(config().chat_history, 'off');
+    assert.equal(doctorSays(), false);
+    assert.equal(JSON.parse(fs.readFileSync(connectFile, 'utf8')).claude_memory, undefined, 'this answer says nothing about Claude memory');
+  }
+
   // 4. Turning memory off is explicit, remembered, and survives a stale refresh.
   {
     const r = cli(['connect', '--turn-off-claude-memory'], 'claude');

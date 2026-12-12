@@ -94,4 +94,6 @@ Give a concise user-facing report stating:
 - what could not be saved and why;
 - any one real-world clarification needed to resolve an important scope or meaning ambiguity.
 
+When a learned skill comes back as `pending_approval`, finish the job with the operator in this chat. Run `scripts/ai-verse python scripts/learned-skills.py list`, say in one or two plain lines what each new skill does and where it would apply, and ask one question: switch it on or turn it down. Run `approve` or `reject` with that exact proposal number only after the operator answers for that skill in their own message. If an older version of the same skill is also waiting, say so and ask whether to turn the older one down. Report what the command answered, and never say a skill is on before it says so.
+
 Do not list empty categories or expose internal routing details when a plain description is enough.

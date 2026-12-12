@@ -74,6 +74,8 @@ def discover(root, options):
         check_code += ";import aiverse_brain"
     check = subprocess.run([python, "-c", check_code],
                            capture_output=True, timeout=10)
+    if check.returncode and b"No module named 'aiverse_brain'" in check.stderr:
+        raise ValueError(f"Brain is missing from its own Python ({python}). Run the AI-Verse installer again to repair it")
     if check.returncode:
         raise ValueError("setup requires Python >=3.9 with the admitted owner's packages; provision it through Distribution")
     node = options.get("node") or metadata.get("managed_node", {}).get("node") or _os_node(root)

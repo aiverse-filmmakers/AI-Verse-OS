@@ -50,7 +50,7 @@ try {
   assert.equal(spawnSync(process.execPath, [cli, 'setup', '--dir', root, '--json'], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, AI_VERSE_SKILLS_ROOT: path.join(home, '.aiverse', 'skills') } }).status, 0);
 
   let proc = doctor(['--json']);
-  assert.deepEqual(JSON.parse(proc.stdout).checks.chat_saving, { ok: true, paused: [] });
+  assert.deepEqual(JSON.parse(proc.stdout).checks.chat_saving, { ok: true, on: false, paused: [] });
 
   writePause({ claude: { reason: 'chat record has no message', app_version: '3.0.0', build, at: '2026-11-23T10:00:00+00:00', announced: true } });
   const json = JSON.parse(doctor(['--json']).stdout);

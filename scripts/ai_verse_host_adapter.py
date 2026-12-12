@@ -454,6 +454,24 @@ class AIverseOSHost:
             return None
         return dict(raw)
 
+    def _brain_import_words(self, exc: Exception) -> str:
+        """Say what to do when this Python does not hold Brain, instead of only naming a missing module."""
+        if not (isinstance(exc, ModuleNotFoundError) and exc.name == "aiverse_brain"):
+            return str(exc)
+        words = f"Brain is installed, but not in the Python that ran this ({sys.executable}). "
+        try:
+            for record in (self.root.parent / ".ai-verse-tools").glob("*/project.json"):
+                value = json.loads(record.read_text(encoding="utf-8"))
+                if Path(value.get("project", "")).resolve() != self.root:
+                    continue
+                brain = value["checks"]["doctor"]["components"]["ai-verse-brain"]["argv"][0]
+                python = Path(brain).parent / ("python.exe" if os.name == "nt" else "python")
+                if python.is_file():
+                    return words + f"Run the same command with Brain's own Python: {python}"
+        except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+            pass
+        return words + "Run the AI-Verse installer again to repair it."
+
     def _component_state(self, extension_id: str, *, engine_required: bool = False) -> str:
         try:
             entry = self._extension_entry(extension_id)
@@ -1071,7 +1089,7 @@ class AIverseOSHost:
         try:
             from aiverse_brain.learning import admit_skills_learning_candidate
         except Exception as exc:
-            raise AdapterError(f"AI-Verse Brain learning-candidate gate is unavailable: {exc}") from exc
+            raise AdapterError(f"AI-Verse Brain learning-candidate gate is unavailable: {self._brain_import_words(exc)}") from exc
 
         admission = admit_skills_learning_candidate(
             dict(candidate),
@@ -1263,7 +1281,7 @@ class AIverseOSHost:
             from aiverse_brain import BrainRuntime
             from aiverse_brain.authority import AuthorityTier
         except Exception as exc:
-            raise AdapterError(f"AI-Verse Brain intent owner is unavailable: {exc}") from exc
+            raise AdapterError(f"AI-Verse Brain intent owner is unavailable: {self._brain_import_words(exc)}") from exc
 
         runtime = BrainRuntime(str(self.root))
         owner = getattr(runtime.controller, "intents", None)
@@ -4047,7 +4065,7 @@ class AIverseOSHost:
         try:
             from aiverse_brain.learning import admit_data_structure_candidate
         except Exception as exc:
-            raise AdapterError(f"AI-Verse Brain Data-candidate gate is unavailable: {exc}") from exc
+            raise AdapterError(f"AI-Verse Brain Data-candidate gate is unavailable: {self._brain_import_words(exc)}") from exc
 
         admission = admit_data_structure_candidate(
             dict(candidate),

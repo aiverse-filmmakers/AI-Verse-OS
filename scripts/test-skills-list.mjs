@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { skillGroups } from './skills-list.mjs';
+import { skillGroups, waitingForYes } from './skills-list.mjs';
 
 const osRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'aiverse-skills-list-'));
@@ -24,7 +24,15 @@ try {
   const text = execFileSync(process.execPath, [path.join(osRoot, 'scripts/skills-list.mjs')], { encoding: 'utf8' });
   assert.match(text, /^Skills \(\d+\)/);
   assert.match(text, /\nMy skills \(\d+\)/);
-  console.log('skills list checks passed: 7');
+  const library = path.join(base, 'library');
+  assert.equal(waitingForYes({ osRoot, skillsRoot: library }), 0);
+  for (const [name, state] of [['a', 'pending_approval'], ['b', 'applied'], ['c', 'proposal'], ['d', 'rejected']]) {
+    const folder = path.join(library, '.aiverse', 'learning', 'proposals', name);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'proposal.json'), JSON.stringify({ state }));
+  }
+  assert.equal(waitingForYes({ osRoot, skillsRoot: library }), 2, 'only undecided ones count');
+  console.log('skills list checks passed: 9');
 } finally {
   fs.rmSync(base, { recursive: true, force: true });
 }

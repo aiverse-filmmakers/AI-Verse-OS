@@ -147,6 +147,35 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(result["state"], "setup-required")
 
 
+    def test_a_python_without_brain_is_named_with_the_next_step(self):
+        import os
+        import install
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary).resolve()
+            root = parent / "os"
+            root.mkdir()
+            bin_folder = parent / "venv"
+            bin_folder.mkdir()
+            python = bin_folder / ("python.exe" if os.name == "nt" else "python")
+            python.write_bytes(b"")
+            record = parent / ".ai-verse-tools" / "one" / "project.json"
+            record.parent.mkdir(parents=True)
+            record.write_text(json.dumps({"schema_version": 1, "project": str(root), "checks": {"doctor": {"components": {
+                "ai-verse-brain": {"argv": [str(bin_folder / "ai-verse-brain")]}}}}}), encoding="utf-8")
+            missing = type("Done", (), {"returncode": 1, "stdout": b"", "stderr": b"ModuleNotFoundError: No module named 'aiverse_brain'"})
+            with patch.object(install.subprocess, "run", return_value=missing):
+                with self.assertRaisesRegex(ValueError, "Brain is missing from its own Python.*Run the AI-Verse installer again"):
+                    install.discover(root, {})
+            sys.path.insert(0, str(TEST_DIR.parents[3] / "scripts"))
+            from ai_verse_host_adapter import AIverseOSHost
+            host = AIverseOSHost.__new__(AIverseOSHost)
+            host.root = root
+            gone = ModuleNotFoundError("No module named 'aiverse_brain'", name="aiverse_brain")
+            self.assertIn(f"Run the same command with Brain's own Python: {python}", host._brain_import_words(gone))
+            record.unlink()
+            self.assertIn("Run the AI-Verse installer again", host._brain_import_words(gone))
+            self.assertEqual(host._brain_import_words(ValueError("other")), "other")
+
     def test_setup_guidance_decodes_utf8_on_every_platform(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "AI-Verse"

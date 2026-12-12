@@ -6,7 +6,8 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { TOOLS, prepareToolchain, resolveTool, toolPath, toolEnv } from '../scripts/toolchain.mjs';
-import { connectSafely, connectionStatus, connectionLines } from './connect-claude.mjs';
+import { connectSafely, connectionStatus, connectionLines, readChatChoice } from './connect-claude.mjs';
+import { folderWarning } from './folder-check.mjs';
 
 // The OS version has one authority: release/component-release.json (the accepted
 // release descriptor). The CLI never carries its own number, and it asks the
@@ -139,6 +140,10 @@ function parse(argv) {
       options.memory = 'off';
     } else if (token === '--keep-claude-memory') {
       options.memory = 'keep';
+    } else if (token === '--save-chats') {
+      options.chats = 'on';
+    } else if (token === '--do-not-save-chats') {
+      options.chats = 'off';
     } else if (token === '--help' || token === '-h') {
       options.help = true;
     } else if (token === '--version' || token === '-v') {
@@ -381,12 +386,23 @@ function usage() {
   out('  ai-verse-os status [--dir folder] [--profile detected|core] [--json]');
   out('  ai-verse-os doctor [--dir folder] [--profile detected|core] [--json]');
   out('  ai-verse-os update [--dir folder] [--json]');
-  out('  ai-verse-os connect [--dir folder] [--turn-off-claude-memory | --keep-claude-memory] [--json]');
+  out('  ai-verse-os connect [--dir folder] [--turn-off-claude-memory | --keep-claude-memory] [--save-chats | --do-not-save-chats] [--json]');
   out('  ai-verse-os reinstall --force [--dir folder] [--json]');
   out('  ai-verse-os onboard [--dir folder]');
   out('  ai-verse-os components <status|doctor|setup|reconcile|descriptor> [component] [--apply] [--json]');
   out('  ai-verse-os descriptor [--dir folder] [--json]');
   out('  ai-verse-os version');
+}
+
+// Said at install, setup and update: a cloud service that keeps the OS folder can make it very slow.
+function sayFolderWarning(root, options) {
+  const { report, lines } = folderWarning(root);
+  if (lines.length && !options.json) {
+    out('');
+    for (const line of lines) out(`! ${line}`);
+    out('');
+  }
+  return report;
 }
 
 // Check (and where a trusted download is listed, prepare) Node, Python and Git up front,
@@ -485,7 +501,8 @@ async function install(options) {
     out('Install does not attach sibling components, transfer authority, or grant permissions.');
     out('');
   }
-  result.connection = await connectSafely(target, { json: options.json, memory: options.memory });
+  result.connection = await connectSafely(target, { json: options.json, memory: options.memory, chats: options.chats });
+  result.storage = sayFolderWarning(target, options);
   if (result.connection.state === 'not-connected') process.exitCode = 3;
   if (options.json) emit(result, true);
   else out(`Next: ai-verse-os setup --dir "${target}"`);
@@ -513,7 +530,7 @@ async function setup(options) {
     out('Setup does not transfer Brain authority, authorize external accounts, or broaden permissions.');
     out('');
   }
-  const connection = await connectSafely(root, { json: options.json, memory: options.memory });
+  const connection = await connectSafely(root, { json: options.json, memory: options.memory, chats: options.chats });
 
   const result = {
     schema_version: LIFECYCLE_SCHEMA,
@@ -529,6 +546,7 @@ async function setup(options) {
     component_setup: applied.report,
     grants: marker.grants,
     connection,
+    storage: sayFolderWarning(root, options),
   };
 
   if (options.json) emit(result, true);
@@ -625,6 +643,7 @@ function doctor(options) {
   const structural = missing.length === 0 && toolsOk;
   const chatPauses = chatSavingPauses(root);
   const connection = connectionStatus(root);
+  const storage = folderWarning(root);
   const doctorResult = {
     ...result,
     command: 'doctor',
@@ -637,7 +656,8 @@ function doctor(options) {
       core_files: { ok: missing.length === 0, missing },
       setup: { ok: result.setup.state === 'ready', state: result.setup.state },
       components: { ok: result.components?.ready === true, state: result.components?.state ?? 'unknown' },
-      chat_saving: { ok: chatPauses.length === 0, paused: chatPauses },
+      chat_saving: { ok: chatPauses.length === 0, on: connection.save_chats === true, paused: chatPauses },
+      storage: storage.report,
     },
     ready: structural && result.ready,
     connection,
@@ -653,10 +673,17 @@ function doctor(options) {
     out(`${missing.length ? '✗' : '✓'} Core architecture`);
     out(`${result.setup.state === 'ready' ? '✓' : '!'} Setup: ${result.setup.state}`);
     out(`${result.components?.ready ? '✓' : '!'} Composed profile: ${result.components?.state}`);
+    if (connection.package.installed) {
+      if (connection.save_chats) out('✓ Saving your chats is on');
+      else if (readChatChoice(root) === 'off') out('✓ Saving your chats is off, as you chose');
+      else out('! Saving your chats is off. To switch it on: ai-verse-os connect --save-chats');
+    }
     for (const pause of chatPauses) {
       const app = pause.app === 'claude' ? 'Claude Code' : pause.app === 'codex' ? 'Codex' : pause.app;
       out(`! Chat saving is paused for ${app}${pause.app_version ? ` ${pause.app_version}` : ''}: its chat files changed shape. It starts again after the next AI-Verse OS update.`);
     }
+    if (storage.lines.length) for (const line of storage.lines) out(`! ${line}`);
+    else if (storage.report.checked !== false) out('✓ No cloud service was found keeping this folder');
     for (const line of connectionLines(connection)) out(`${connection.connected ? '✓' : '!'} ${line}`);
     const passed = Object.entries(doctorResult.depth_checked).filter(([, ok]) => ok).map(([name]) => name.replace(/_/g, ' '));
     const failed = Object.entries(doctorResult.depth_checked).filter(([name, ok]) => !ok && name !== 'operational').map(([name]) => name.replace(/_/g, ' '));
@@ -699,7 +726,8 @@ async function update(options) {
     out('✓ AI-Verse OS is up to date. Setup and ignored user-owned state were preserved.');
     out('');
   }
-  result.connection = await connectSafely(root, { json: options.json, memory: options.memory });
+  result.connection = await connectSafely(root, { json: options.json, memory: options.memory, chats: options.chats });
+  result.storage = sayFolderWarning(root, options);
   if (result.connection.state === 'not-connected') process.exitCode = 3;
   if (options.json) emit(result, true);
 }
@@ -710,7 +738,7 @@ async function connect(options) {
   const missing = validateInstall(root);
   if (missing.length) fail(`OS installation is incomplete. Missing: ${missing.join(', ')}`);
   await requirePrerequisites(options);
-  const connection = await connectSafely(root, { json: options.json, memory: options.memory });
+  const connection = await connectSafely(root, { json: options.json, memory: options.memory, chats: options.chats });
   if (options.json) emit({ schema_version: LIFECYCLE_SCHEMA, command: 'connect', component_id: 'ai-verse-os', root, connection }, true);
   if (connection.state === 'not-connected') process.exitCode = 3;
 }

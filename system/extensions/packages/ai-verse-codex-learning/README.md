@@ -176,15 +176,21 @@ messages to today's project. It writes exact visible text to the private v1
 archive. The old experimental full-history gates and the Dashboard experiment
 remain separate and disabled.
 
-After installing the accepted package, an operator can explicitly select
-`bridge.py set --chat-history prospective`, then start a new local chat.
-`bridge.py set --chat-history off` stops capture. Native private/incognito
+It is off until the member says yes. `ai-verse-os setup` and `ai-verse-os connect`
+ask once and remember the answer; `ai-verse-os connect --save-chats` and
+`--do-not-save-chats` change it. Underneath, `bridge.py set --chat-history
+prospective` starts capture with the next new chat and `--chat-history off` stops it. Native private/incognito
 signals are not assumed. This control applies to the local archive only.
 Changing the mode or switching the helpers off and on requires a new chat before capture can restart; messages
 from the disabled interval are never backfilled. An explicit private-session
 event makes that entire session private from that point onwards.
-A missing source, changed scope, modified prefix, credential-like visible text,
-or unsupported source shape blocks that snapshot and preserves prior records.
+A password or key that the filter recognises is replaced by a short marker before
+anything is written, also when it is repeated later in the same chat, and the
+rest of the message is saved. The filter knows common shapes (a label followed by
+a value, known key formats, private key blocks, addresses with a password inside);
+a password pasted with no label at all is not recognised the first time.
+It works on macOS, Linux and Windows.
+A missing source, changed scope, modified prefix, or unsupported source shape blocks that snapshot and preserves prior records.
 The local diagnostic reports saved, pending or blocked without source text.
 
 No app version is required. Every transcript record is checked against the shape
@@ -199,9 +205,9 @@ Native transcript tests use the real Codex 0.167.0 release and Claude Code
 user and assistant text while excluding harness context and hidden reasoning.
 Text blocks are preserved individually. Attachments are marked not embedded.
 These are native CLI source-format tests, not a claim about every desktop UI
-or third-party harness. Initial secure source collection requires POSIX
-no-follow directory descriptors, available on macOS and Linux. Windows source
-collection remains blocked rather than weakening file checks.
+or third-party harness. On macOS and Linux the chat file is opened through
+no-follow directory descriptors. Windows has none, so there every folder on the
+way is checked by identity before and after the read, and links are refused.
 
 
 Chat tidying now includes a bounded placement review of both Personal and the
@@ -219,7 +225,7 @@ retain separate namespaces.
 Prospective capture streams complete native JSONL records through the same
 no-follow file descriptors and before/after identity checks. Hidden tool and
 reasoning rows are discarded as they are parsed, so an entire native transcript
-is no longer limited to 8 MB. Individual records remain bounded at 8 MB, visible
+is no longer limited to 8 MB. Individual records are bounded at 64 MB (one pasted picture can be large, only its text is saved), visible
 source rows stay within the archive's shared capacity, and partial tails are
 retried without committing provisional text. Prefix integrity is hashed while
 streaming. The older disabled historical import retains its original snapshot

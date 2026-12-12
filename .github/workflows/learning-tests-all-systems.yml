@@ -17,12 +17,9 @@ permissions:
 #   folder reached through a symlink ("ArchiveBlocked: symlink directory refused"), and macOS temp folders
 #   sit under the symlinked /var and /tmp, so 30 and 10 of their tests fail. These two files also check
 #   POSIX permission bits (0o077) and use chmod, which Windows does not have. Follow up: NEXT-ROUND.md.
-#   Windows also leaves out test_chat_placement_transport.py: the private archive refuses a folder whose
-#   POSIX permission bits cannot be set ("private archive directory exposes group/other permissions").
-#   It passes on Linux and macOS. test_package.py stays on Windows and needs the LF rules in .gitattributes.
-#   Windows also leaves out test_prospective_capture.py: 15 of its tests fail on the first real Windows run
-#   (an AppData path that does not exist for the test, and event lists that come back empty), which is a real
-#   Windows portability gap in the capture fixtures. It passes on Linux and macOS. Follow up: NEXT-ROUND.md.
+#   Windows also leaves out test_chat_placement_transport.py, which checks moving a saved chat between
+#   projects with POSIX file tools. It passes on Linux and macOS. test_package.py stays on Windows and needs the LF rules in .gitattributes.
+#   test_prospective_capture.py (saving chats) runs on all three systems.
 #   test_package passes on Windows with the LF rules in .gitattributes.
 #
 # Not run on any system here (they run on Linux in four-repo-acceptance.yml, where the Memory, Brain and
@@ -40,7 +37,7 @@ jobs:
           - os: macos-latest
             files: chat_placement_transport claude_transcript package prospective_capture secret_filter setup skill_usage tidy_outdated
           - os: windows-latest
-            files: claude_transcript package secret_filter setup skill_usage tidy_outdated
+            files: claude_transcript package prospective_capture secret_filter setup skill_usage tidy_outdated
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
